@@ -498,7 +498,7 @@ export default function LandingPage({ onStart, onSignup }: { onStart: () => void
           <motion.h1 initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.1 }} className="text-4xl md:text-6xl lg:text-7xl font-extrabold tracking-tight leading-tight mb-6">
             Suba sua nota no ENEM estudando só{' '}
             <span className="bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">o que você erra</span>
-            {' '}— grátis.
+            {' '}— grátis
           </motion.h1>
 
           <motion.p initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.2 }} className="text-lg md:text-xl text-slate-500 dark:text-slate-400 max-w-2xl mx-auto mb-10 leading-relaxed">
@@ -562,7 +562,7 @@ export default function LandingPage({ onStart, onSignup }: { onStart: () => void
             <Sparkles className="h-3 w-3" /> O mecanismo
           </div>
           <h2 className="text-2xl md:text-3xl font-extrabold tracking-tight mb-4 leading-tight">
-            Diferente de cursinho que serve a mesma aula pra todo mundo, o ApexEnem usa <span className="text-blue-600 dark:text-blue-400">TRI + IA</span> pra te dar só o que falta — nunca o que você já domina.
+            Diferente de cursinho que serve a mesma aula pra todo mundo, o ApexEnem usa <span className="text-blue-600 dark:text-blue-400">TRI + IA</span> pra te dar só o que falta — nunca o que você já domina
           </h2>
           <p className="text-sm md:text-base text-slate-500 dark:text-slate-400 max-w-2xl mx-auto leading-relaxed">
             Cada questão respondida, redação corrigida e simulado concluído alimenta o seu perfil TRI pessoal. A plataforma prioriza os três tópicos onde você mais perde pontos, pratica com feedback imediato (<em>deliberate practice</em>) e te reapresenta o conteúdo em intervalos crescentes (<em>spaced repetition</em>).
