@@ -512,10 +512,25 @@ export default function LandingPage({ onStart, onSignup }: { onStart: () => void
             <p className="text-xs text-slate-400 dark:text-slate-500">
               Sem cartão. Sem período de teste. Grátis de verdade. · <button type="button" onClick={onStart} className="underline hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer">Já tenho conta</button>
             </p>
-            <p className="text-[11px] md:text-xs text-slate-400 dark:text-slate-500 mt-6 max-w-lg mx-auto leading-relaxed">
-              <span className="line-through opacity-60">Cursinho preparatório: R$ 200–800/mês. Correção com professor particular: R$ 40–80 por redação.</span><br/>
-              <strong className="text-slate-600 dark:text-slate-300">Aqui: ilimitado, grátis.</strong>
-            </p>
+
+            {/* Price anchor — comparação visual em vez de texto riscado */}
+            <div className="mt-8 grid grid-cols-3 gap-2 md:gap-3 max-w-xl mx-auto text-left">
+              <div className="p-3 md:p-4 rounded-2xl bg-slate-100/80 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800">
+                <p className="text-[10px] md:text-xs font-mono uppercase tracking-wider text-slate-400 mb-1">Cursinho</p>
+                <p className="text-sm md:text-lg font-extrabold text-slate-400 dark:text-slate-500 line-through decoration-2">R$ 200–800</p>
+                <p className="text-[10px] md:text-xs text-slate-400">por mês</p>
+              </div>
+              <div className="p-3 md:p-4 rounded-2xl bg-slate-100/80 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800">
+                <p className="text-[10px] md:text-xs font-mono uppercase tracking-wider text-slate-400 mb-1">Professor</p>
+                <p className="text-sm md:text-lg font-extrabold text-slate-400 dark:text-slate-500 line-through decoration-2">R$ 40–80</p>
+                <p className="text-[10px] md:text-xs text-slate-400">por redação</p>
+              </div>
+              <div className="p-3 md:p-4 rounded-2xl bg-gradient-to-br from-blue-600 to-purple-600 text-white border border-blue-500 shadow-lg shadow-blue-500/20">
+                <p className="text-[10px] md:text-xs font-mono uppercase tracking-wider text-white/80 mb-1">ApexEnem</p>
+                <p className="text-sm md:text-lg font-extrabold">R$ 0</p>
+                <p className="text-[10px] md:text-xs text-white/80">ilimitado</p>
+              </div>
+            </div>
           </motion.div>
 
           <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.5 }} className="mt-16 grid grid-cols-2 md:grid-cols-4 gap-6 max-w-3xl mx-auto">
@@ -604,13 +619,44 @@ export default function LandingPage({ onStart, onSignup }: { onStart: () => void
             <h2 className="text-3xl md:text-4xl font-extrabold tracking-tight mb-4">Tudo que você precisa para gabaritar</h2>
             <p className="text-slate-500 dark:text-slate-400 max-w-xl mx-auto">Ferramentas completas de preparação para o ENEM, combinadas com inteligência artificial de ponta.</p>
           </motion.div>
-          <div className="grid md:grid-cols-3 gap-8">
-            {features.map((feature, i) => (
-              <motion.div key={i} initial={{ opacity: 0, y: 30 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.4, delay: i * 0.1 }} whileHover={{ y: -4 }} className="p-6 rounded-2xl bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-800 hover:border-blue-300 dark:hover:border-blue-700 transition group">
-                <div className={`p-3 w-fit rounded-xl bg-gradient-to-br ${feature.color} text-white mb-4 group-hover:scale-110 transition-transform`}>
-                  <feature.icon className="h-5 w-5" />
+          <div className="grid md:grid-cols-6 gap-5 md:gap-6">
+            {/* Feature destaque — bento maior */}
+            {(() => {
+              const f = features[0];
+              return (
+                <motion.div
+                  initial={{ opacity: 0, y: 30 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.5 }}
+                  whileHover={{ y: -4 }}
+                  className="md:col-span-4 md:row-span-2 relative overflow-hidden p-7 md:p-9 rounded-3xl bg-gradient-to-br from-blue-600 via-blue-600 to-purple-700 text-white border border-blue-500/30 shadow-xl shadow-blue-500/10 group"
+                >
+                  <div className="absolute -top-12 -right-12 w-48 h-48 bg-white/10 rounded-full blur-2xl" aria-hidden="true" />
+                  <div className="relative">
+                    <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/15 backdrop-blur rounded-full text-[10px] font-mono uppercase tracking-wider mb-5">
+                      <Sparkles className="h-3 w-3" /> Carro-chefe
+                    </div>
+                    <div className="p-3 w-fit rounded-2xl bg-white/15 backdrop-blur text-white mb-5 group-hover:scale-110 transition-transform">
+                      <f.icon className="h-6 w-6" />
+                    </div>
+                    <h3 className="text-2xl md:text-3xl font-extrabold tracking-tight mb-3 leading-tight">{f.title}</h3>
+                    <p className="text-sm md:text-base text-white/85 leading-relaxed max-w-md">{f.desc}</p>
+                    <div className="mt-6 flex flex-wrap gap-2">
+                      {['10 IAs independentes', '5 competências', '0 a 1000', 'Cartilha 2025'].map((t) => (
+                        <span key={t} className="px-2.5 py-1 text-[10px] font-semibold bg-white/10 backdrop-blur rounded-full text-white/90">{t}</span>
+                      ))}
+                    </div>
+                  </div>
+                </motion.div>
+              );
+            })()}
+            {features.slice(1).map((feature, i) => (
+              <motion.div key={i} initial={{ opacity: 0, y: 30 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.4, delay: 0.1 + i * 0.08 }} whileHover={{ y: -4 }} className="md:col-span-2 p-5 rounded-2xl bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-800 hover:border-blue-300 dark:hover:border-blue-700 transition group">
+                <div className={`p-2.5 w-fit rounded-xl bg-gradient-to-br ${feature.color} text-white mb-3 group-hover:scale-110 transition-transform`}>
+                  <feature.icon className="h-4 w-4" />
                 </div>
-                <h3 className="text-base font-bold mb-2">{feature.title}</h3>
+                <h3 className="text-sm font-bold mb-1.5">{feature.title}</h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">{feature.desc}</p>
               </motion.div>
             ))}
@@ -631,6 +677,10 @@ export default function LandingPage({ onStart, onSignup }: { onStart: () => void
           <div className="space-y-14">
             <article className="grid md:grid-cols-5 gap-6 items-start">
               <div className="md:col-span-2">
+                <div className="flex items-center gap-3 mb-3">
+                  <span className="text-5xl md:text-6xl font-black tracking-tighter bg-gradient-to-br from-blue-500 to-blue-600 bg-clip-text text-transparent leading-none">01</span>
+                  <div className="h-px flex-1 bg-gradient-to-r from-blue-500/40 to-transparent" />
+                </div>
                 <h3 className="text-xl font-extrabold tracking-tight mb-2">Correção de redação por IA</h3>
                 <p className="text-xs font-mono uppercase tracking-wider text-blue-600 dark:text-blue-400">Nota de 0 a 1000 em segundos</p>
               </div>
@@ -649,6 +699,10 @@ export default function LandingPage({ onStart, onSignup }: { onStart: () => void
 
             <article className="grid md:grid-cols-5 gap-6 items-start">
               <div className="md:col-span-2">
+                <div className="flex items-center gap-3 mb-3">
+                  <span className="text-5xl md:text-6xl font-black tracking-tighter bg-gradient-to-br from-emerald-500 to-emerald-600 bg-clip-text text-transparent leading-none">02</span>
+                  <div className="h-px flex-1 bg-gradient-to-r from-emerald-500/40 to-transparent" />
+                </div>
                 <h3 className="text-xl font-extrabold tracking-tight mb-2">Simulados ENEM cronometrados</h3>
                 <p className="text-xs font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Com cálculo TRI oficial</p>
               </div>
@@ -667,6 +721,10 @@ export default function LandingPage({ onStart, onSignup }: { onStart: () => void
 
             <article className="grid md:grid-cols-5 gap-6 items-start">
               <div className="md:col-span-2">
+                <div className="flex items-center gap-3 mb-3">
+                  <span className="text-5xl md:text-6xl font-black tracking-tighter bg-gradient-to-br from-purple-500 to-purple-600 bg-clip-text text-transparent leading-none">03</span>
+                  <div className="h-px flex-1 bg-gradient-to-r from-purple-500/40 to-transparent" />
+                </div>
                 <h3 className="text-xl font-extrabold tracking-tight mb-2">Questões ENEM inéditas por IA</h3>
                 <p className="text-xs font-mono uppercase tracking-wider text-purple-600 dark:text-purple-400">Com gabarito comentado</p>
               </div>
@@ -685,6 +743,10 @@ export default function LandingPage({ onStart, onSignup }: { onStart: () => void
 
             <article className="grid md:grid-cols-5 gap-6 items-start">
               <div className="md:col-span-2">
+                <div className="flex items-center gap-3 mb-3">
+                  <span className="text-5xl md:text-6xl font-black tracking-tighter bg-gradient-to-br from-amber-500 to-amber-600 bg-clip-text text-transparent leading-none">04</span>
+                  <div className="h-px flex-1 bg-gradient-to-r from-amber-500/40 to-transparent" />
+                </div>
                 <h3 className="text-xl font-extrabold tracking-tight mb-2">Pesquisa de repertórios</h3>
                 <p className="text-xs font-mono uppercase tracking-wider text-amber-600 dark:text-amber-400">Ferramenta pública gratuita</p>
               </div>
@@ -703,6 +765,10 @@ export default function LandingPage({ onStart, onSignup }: { onStart: () => void
 
             <article className="grid md:grid-cols-5 gap-6 items-start">
               <div className="md:col-span-2">
+                <div className="flex items-center gap-3 mb-3">
+                  <span className="text-5xl md:text-6xl font-black tracking-tighter bg-gradient-to-br from-rose-500 to-rose-600 bg-clip-text text-transparent leading-none">05</span>
+                  <div className="h-px flex-1 bg-gradient-to-r from-rose-500/40 to-transparent" />
+                </div>
                 <h3 className="text-xl font-extrabold tracking-tight mb-2">Aulas em texto e vídeo</h3>
                 <p className="text-xs font-mono uppercase tracking-wider text-rose-600 dark:text-rose-400">Conteúdo sob demanda</p>
               </div>
@@ -718,6 +784,10 @@ export default function LandingPage({ onStart, onSignup }: { onStart: () => void
 
             <article className="grid md:grid-cols-5 gap-6 items-start">
               <div className="md:col-span-2">
+                <div className="flex items-center gap-3 mb-3">
+                  <span className="text-5xl md:text-6xl font-black tracking-tighter bg-gradient-to-br from-indigo-500 to-indigo-600 bg-clip-text text-transparent leading-none">06</span>
+                  <div className="h-px flex-1 bg-gradient-to-r from-indigo-500/40 to-transparent" />
+                </div>
                 <h3 className="text-xl font-extrabold tracking-tight mb-2">Competição com amigos</h3>
                 <p className="text-xs font-mono uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Salas privadas por código</p>
               </div>
@@ -733,6 +803,10 @@ export default function LandingPage({ onStart, onSignup }: { onStart: () => void
 
             <article className="grid md:grid-cols-5 gap-6 items-start">
               <div className="md:col-span-2">
+                <div className="flex items-center gap-3 mb-3">
+                  <span className="text-5xl md:text-6xl font-black tracking-tighter bg-gradient-to-br from-cyan-500 to-cyan-600 bg-clip-text text-transparent leading-none">07</span>
+                  <div className="h-px flex-1 bg-gradient-to-r from-cyan-500/40 to-transparent" />
+                </div>
                 <h3 className="text-xl font-extrabold tracking-tight mb-2">Gamificação e carteira de moedas</h3>
                 <p className="text-xs font-mono uppercase tracking-wider text-cyan-600 dark:text-cyan-400">Reset semanal no plano Free</p>
               </div>
@@ -759,30 +833,34 @@ export default function LandingPage({ onStart, onSignup }: { onStart: () => void
             </p>
           </motion.div>
 
-          <div className="space-y-10">
-            <div>
-              <h3 className="text-lg font-extrabold mb-3">1. Diagnóstico contínuo</h3>
-              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                Cada questão respondida, redação corrigida e simulado concluído gera dados: tempo gasto, taxa de acerto por tópico, padrões de erro recorrentes, nota por competência. Esses dados compõem o seu <strong>perfil TRI pessoal</strong>, que é o ponto de partida da próxima recomendação.
-              </p>
-            </div>
-            <div>
-              <h3 className="text-lg font-extrabold mb-3">2. Priorização automática</h3>
-              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                A plataforma identifica os três tópicos onde você mais perde pontos e sugere, em ordem de impacto, o que estudar em seguida. A heurística considera tanto a frequência do tópico nas últimas edições do ENEM quanto a sua distância pessoal até dominá-lo — tempo de estudo bem alocado é tempo que vira nota.
-              </p>
-            </div>
-            <div>
-              <h3 className="text-lg font-extrabold mb-3">3. Prática deliberada com feedback imediato</h3>
-              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                A pesquisa em educação chama isso de <em>deliberate practice</em>: você treina especificamente aquilo que precisa evoluir, com correção na hora. É a razão de a correção de redação devolver nota em segundos, a razão de as questões virem com explicação logo após a resposta e a razão de o relatório do simulado abrir um banco de revisão automático dos itens que você errou.
-              </p>
-            </div>
-            <div>
-              <h3 className="text-lg font-extrabold mb-3">4. Repetição espaçada</h3>
-              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                Esquecer é natural. O ApexEnem reapresenta os conteúdos em intervalos crescentes (técnica conhecida como <em>spaced repetition</em>, popularizada por aplicativos como Anki) para fixar o aprendizado na memória de longo prazo em vez da memória de curto prazo que serve só pra prova da próxima semana.
-              </p>
+          <div className="relative">
+            {/* Linha conectora vertical */}
+            <div className="absolute left-5 md:left-6 top-6 bottom-6 w-px bg-gradient-to-b from-blue-500 via-purple-500 to-blue-500 opacity-30" aria-hidden="true" />
+
+            <div className="space-y-8">
+              {[
+                { n: '01', title: 'Diagnóstico contínuo', color: 'from-blue-500 to-blue-600', body: <>Cada questão respondida, redação corrigida e simulado concluído gera dados: tempo gasto, taxa de acerto por tópico, padrões de erro recorrentes, nota por competência. Esses dados compõem o seu <strong>perfil TRI pessoal</strong>, que é o ponto de partida da próxima recomendação.</> },
+                { n: '02', title: 'Priorização automática', color: 'from-purple-500 to-purple-600', body: <>A plataforma identifica os três tópicos onde você mais perde pontos e sugere, em ordem de impacto, o que estudar em seguida. A heurística considera tanto a frequência do tópico nas últimas edições do ENEM quanto a sua distância pessoal até dominá-lo — tempo de estudo bem alocado é tempo que vira nota.</> },
+                { n: '03', title: 'Prática deliberada com feedback imediato', color: 'from-emerald-500 to-emerald-600', body: <>A pesquisa em educação chama isso de <em>deliberate practice</em>: você treina especificamente aquilo que precisa evoluir, com correção na hora. É a razão de a correção de redação devolver nota em segundos, a razão de as questões virem com explicação logo após a resposta e a razão de o relatório do simulado abrir um banco de revisão automático dos itens que você errou.</> },
+                { n: '04', title: 'Repetição espaçada', color: 'from-amber-500 to-amber-600', body: <>Esquecer é natural. O ApexEnem reapresenta os conteúdos em intervalos crescentes (técnica conhecida como <em>spaced repetition</em>, popularizada por aplicativos como Anki) para fixar o aprendizado na memória de longo prazo em vez da memória de curto prazo que serve só pra prova da próxima semana.</> },
+              ].map((step, i) => (
+                <motion.div
+                  key={step.n}
+                  initial={{ opacity: 0, x: -20 }}
+                  whileInView={{ opacity: 1, x: 0 }}
+                  viewport={{ once: true, margin: '-80px' }}
+                  transition={{ duration: 0.5, delay: i * 0.1 }}
+                  className="relative flex gap-4 md:gap-6"
+                >
+                  <div className={`shrink-0 relative z-10 w-10 h-10 md:w-12 md:h-12 rounded-2xl bg-gradient-to-br ${step.color} text-white font-black text-xs md:text-sm flex items-center justify-center shadow-lg`}>
+                    {step.n}
+                  </div>
+                  <div className="flex-1 pt-1.5 md:pt-2">
+                    <h3 className="text-base md:text-lg font-extrabold mb-2 tracking-tight">{step.title}</h3>
+                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{step.body}</p>
+                  </div>
+                </motion.div>
+              ))}
             </div>
           </div>
         </div>
@@ -799,42 +877,34 @@ export default function LandingPage({ onStart, onSignup }: { onStart: () => void
           </motion.div>
 
           <div className="grid md:grid-cols-2 gap-6">
-            <div className="p-6 rounded-2xl bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-800">
-              <h3 className="text-lg font-extrabold mb-3">Linguagens, Códigos e suas Tecnologias</h3>
-              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-3">
-                A prova mistura interpretação de texto, gramática contextualizada, literatura brasileira (modernismo é o movimento mais cobrado), figuras de linguagem e uma língua estrangeira (inglês ou espanhol). O segredo é ler diariamente — qualquer gênero — e treinar interpretação em vez de decorar regras.
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                <strong>Como usar o ApexEnem:</strong> gere aulas de interpretação de gênero textual e figuras de linguagem; faça simulados de Linguagens cronometrados; corrija redações com foco em Competência 2 (compreensão do tema) e Competência 4 (coesão).
-              </p>
-            </div>
-            <div className="p-6 rounded-2xl bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-800">
-              <h3 className="text-lg font-extrabold mb-3">Ciências Humanas e suas Tecnologias</h3>
-              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-3">
-                História do Brasil (sobretudo República Velha, Era Vargas e Ditadura Militar), geografia (demografia, urbanização e geopolítica), filosofia clássica e moderna, sociologia (Marx, Weber e Durkheim). As questões cobram leitura de gráficos, mapas e trechos de documentos oficiais.
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                <strong>Como usar o ApexEnem:</strong> use a pesquisa de repertórios ao preparar temas de redação de cunho social; estude com aulas em texto por período histórico; faça questões IA focadas em interpretação de dados.
-              </p>
-            </div>
-            <div className="p-6 rounded-2xl bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-800">
-              <h3 className="text-lg font-extrabold mb-3">Ciências da Natureza e suas Tecnologias</h3>
-              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-3">
-                Biologia (ecologia, genética e fisiologia humana lideram), química (estequiometria, química orgânica e eletroquímica) e física (cinemática, dinâmica, termodinâmica e eletricidade). Boa parte das questões parte de uma situação-problema do cotidiano ou da indústria — nunca é só cálculo.
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                <strong>Como usar o ApexEnem:</strong> intercale aulas em texto das três sub-áreas; faça simulados de Natureza para treinar o cansaço de interpretar enunciados longos; use o banco de questões reais pra ganhar familiaridade com o estilo do ENEM.
-              </p>
-            </div>
-            <div className="p-6 rounded-2xl bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-800">
-              <h3 className="text-lg font-extrabold mb-3">Matemática e suas Tecnologias</h3>
-              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-3">
-                A prova pesa interpretação de gráficos e tabelas, matemática financeira (porcentagem e juros), geometria plana e espacial, funções (afim, quadrática e exponencial), probabilidade, estatística básica e análise combinatória. Boa estratégia: dominar os 10 tópicos que caem todo ano.
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                <strong>Como usar o ApexEnem:</strong> treine aulas em texto por tópico; use o simulado de Matemática para controlar tempo (90 questões em 5h é apertado); gere questões inéditas para praticar interpretação sem decorar enunciados.
-              </p>
-            </div>
+            {[
+              { tag: 'LC', color: 'from-amber-500 to-orange-600', ring: 'amber', title: 'Linguagens, Códigos e suas Tecnologias', body: 'A prova mistura interpretação de texto, gramática contextualizada, literatura brasileira (modernismo é o movimento mais cobrado), figuras de linguagem e uma língua estrangeira (inglês ou espanhol). O segredo é ler diariamente — qualquer gênero — e treinar interpretação em vez de decorar regras.', how: <>gere aulas de interpretação de gênero textual e figuras de linguagem; faça simulados de Linguagens cronometrados; corrija redações com foco em Competência 2 (compreensão do tema) e Competência 4 (coesão).</> },
+              { tag: 'CH', color: 'from-rose-500 to-pink-600', ring: 'rose', title: 'Ciências Humanas e suas Tecnologias', body: 'História do Brasil (sobretudo República Velha, Era Vargas e Ditadura Militar), geografia (demografia, urbanização e geopolítica), filosofia clássica e moderna, sociologia (Marx, Weber e Durkheim). As questões cobram leitura de gráficos, mapas e trechos de documentos oficiais.', how: <>use a pesquisa de repertórios ao preparar temas de redação de cunho social; estude com aulas em texto por período histórico; faça questões IA focadas em interpretação de dados.</> },
+              { tag: 'CN', color: 'from-emerald-500 to-teal-600', ring: 'emerald', title: 'Ciências da Natureza e suas Tecnologias', body: 'Biologia (ecologia, genética e fisiologia humana lideram), química (estequiometria, química orgânica e eletroquímica) e física (cinemática, dinâmica, termodinâmica e eletricidade). Boa parte das questões parte de uma situação-problema do cotidiano ou da indústria — nunca é só cálculo.', how: <>intercale aulas em texto das três sub-áreas; faça simulados de Natureza para treinar o cansaço de interpretar enunciados longos; use o banco de questões reais pra ganhar familiaridade com o estilo do ENEM.</> },
+              { tag: 'MT', color: 'from-blue-500 to-indigo-600', ring: 'blue', title: 'Matemática e suas Tecnologias', body: 'A prova pesa interpretação de gráficos e tabelas, matemática financeira (porcentagem e juros), geometria plana e espacial, funções (afim, quadrática e exponencial), probabilidade, estatística básica e análise combinatória. Boa estratégia: dominar os 10 tópicos que caem todo ano.', how: <>treine aulas em texto por tópico; use o simulado de Matemática para controlar tempo (90 questões em 5h é apertado); gere questões inéditas para praticar interpretação sem decorar enunciados.</> },
+            ].map((area, i) => (
+              <motion.div
+                key={area.tag}
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: '-60px' }}
+                transition={{ duration: 0.4, delay: i * 0.08 }}
+                className="relative p-6 rounded-2xl bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-800 hover:shadow-lg transition-shadow overflow-hidden"
+              >
+                <div className={`absolute top-0 left-0 w-1.5 h-full bg-gradient-to-b ${area.color}`} aria-hidden="true" />
+                <div className="flex items-start gap-4 mb-3">
+                  <div className={`shrink-0 w-12 h-12 rounded-xl bg-gradient-to-br ${area.color} text-white font-black text-sm flex items-center justify-center shadow-md`}>
+                    {area.tag}
+                  </div>
+                  <h3 className="text-lg font-extrabold tracking-tight leading-snug pt-2">{area.title}</h3>
+                </div>
+                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-4">{area.body}</p>
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/40 border border-slate-100 dark:border-slate-800/50">
+                  <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1">Como usar o ApexEnem</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{area.how}</p>
+                </div>
+              </motion.div>
+            ))}
           </div>
         </div>
       </section>
@@ -956,16 +1026,31 @@ export default function LandingPage({ onStart, onSignup }: { onStart: () => void
         </div>
       </section>
 
-      <section id="cta" className="py-20 md:py-28 bg-gradient-to-br from-blue-600 to-purple-700 text-white">
-        <div className="max-w-4xl mx-auto px-4 text-center">
+      <section id="cta" className="relative py-20 md:py-28 bg-gradient-to-br from-blue-600 to-purple-700 text-white overflow-hidden">
+        <div className="absolute top-0 -left-32 w-96 h-96 bg-white/5 rounded-full blur-3xl" aria-hidden="true" />
+        <div className="absolute bottom-0 -right-32 w-96 h-96 bg-white/5 rounded-full blur-3xl" aria-hidden="true" />
+        <div className="relative max-w-4xl mx-auto px-4 text-center">
           <motion.div initial={{ opacity: 0, y: 30 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.6 }}>
             <h2 className="text-3xl md:text-5xl font-extrabold tracking-tight mb-6">Pronto para alcançar seu ápice?</h2>
-            <p className="text-lg text-white/80 max-w-xl mx-auto mb-4 leading-relaxed">
+            <p className="text-lg text-white/85 max-w-xl mx-auto mb-10 leading-relaxed">
               Crie sua conta e envie sua primeira redação em menos de 2 minutos. Sem cartão. Sem período de teste.
             </p>
-            <p className="text-sm text-white/60 mb-10">
-              Se não gostar, apaga a conta em 2 cliques pelas próprias Configurações.
-            </p>
+
+            {/* Checklist de garantias — contorna objeções antes do clique */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 max-w-2xl mx-auto mb-10 text-left">
+              {[
+                { t: 'Sem cartão', d: 'nenhum dado de pagamento' },
+                { t: 'Sem limite', d: 'correção ilimitada' },
+                { t: '2 cliques', d: 'apaga a conta quando quiser' },
+                { t: 'LGPD', d: 'direito ao esquecimento' },
+              ].map((item) => (
+                <div key={item.t} className="p-3 rounded-xl bg-white/10 backdrop-blur border border-white/15">
+                  <p className="text-sm font-extrabold">✓ {item.t}</p>
+                  <p className="text-[11px] text-white/70 mt-0.5">{item.d}</p>
+                </div>
+              ))}
+            </div>
+
             <div className="flex flex-col items-center justify-center gap-3">
               <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }} type="button" onClick={onSignup} className="px-10 py-4 bg-white text-blue-700 font-bold text-base rounded-xl transition shadow-xl hover:shadow-2xl flex items-center gap-2 cursor-pointer">
                 Corrigir minha primeira redação grátis <ArrowRight className="h-5 w-5" />
