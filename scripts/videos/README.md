@@ -18,7 +18,8 @@ Por enquanto: **Backblaze B2**. O plano grátis tem 10 GB e não pede cartão. Q
 2. *Buckets → Create a Bucket*: nome **apexenem-videos**, **Private**, sem criptografia extra (os vídeos já vão criptografados).
 3. Anote o **Endpoint** que aparece no bucket (algo como `s3.us-east-005.backblazeb2.com`).
 4. No bucket, *CORS Rules* → *Share everything in this bucket with one origin* → `https://www.apexenem.com.br`. Se o site também abrir sem o www, use *Custom rules* e inclua as duas origens (métodos GET e HEAD).
-5. *Application Keys → Add a New Application Key*: acesso só ao bucket `apexenem-videos`, **Read and Write**. Anote o *keyID* e a *applicationKey*: a B2 só mostra uma vez.
+5. No bucket, *Lifecycle Settings* → **Keep only the last version of the file**. Sem isso a B2 guarda as versões antigas de tudo que for reenviado, e elas contam nos 10 GB.
+6. *Application Keys → Add a New Application Key*: acesso só ao bucket `apexenem-videos`, **Read and Write**. Anote o *keyID* e a *applicationKey*: a B2 só mostra uma vez.
 
 ## 2. No PC da RTX 2060 (uma vez)
 
@@ -62,6 +63,7 @@ Abra o ApexEnem, vá em **Aulas → Professores (vídeo)** e confira se as duas 
 python preparar_videos.py --pasta "E:\ApexEnem" --saida "D:\apexenem-hls"
 ```
 
+- O tamanho total fica dentro de `--orcamento-gb` (padrão 9 GB, para caber nos 10 GB grátis da B2). O script soma a duração de todos os vídeos e divide o orçamento entre eles; com bitrate baixo, ele usa 540p, que fica mais nítido que um 720p espremido. No R2, sem esse limite, use por exemplo `--orcamento-gb 25` para mais qualidade.
 - Se parar no meio (queda de luz, por exemplo), rode o mesmo comando: ele continua de onde parou (`estado.json`).
 - Os vídeos da pasta **Outros** entram **ocultos**, porque o classificador não reconheceu o assunto. Para mostrar um deles, mude `published` para `true` na tabela `video_lessons` do Supabase.
 - As legendas são automáticas (Whisper large-v3). Vale revisar os termos de matemática. Para corrigir uma, edite o `pt.vtt` na pasta de saída e envie de novo.

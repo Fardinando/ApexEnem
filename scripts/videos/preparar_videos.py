@@ -85,7 +85,36 @@ def altura(ffprobe: str, arquivo: Path) -> int:
         return 720
 
 
-def converter_hls(ffmpeg: str, ffprobe: str, origem: Path, destino: Path, chave: bytes) -> None:
+AUDIO_KBPS = 64  # fala: AAC mono 64k basta
+
+
+def kbps_origem(ffprobe: str, arquivo: Path) -> int:
+    out = subprocess.run(
+        [ffprobe, "-v", "error", "-show_entries", "format=bit_rate", "-of", "csv=p=0", str(arquivo)],
+        capture_output=True, text=True,
+    ).stdout.strip()
+    try:
+        return int(out.splitlines()[0]) // 1000
+    except (ValueError, IndexError):
+        return 0
+
+
+def kbps_do_orcamento(ffprobe: str, videos: list[Path], orcamento_gb: float) -> int:
+    """Bitrate de vídeo (kbps) para que todos os vídeos juntos caibam no orçamento."""
+    total_s = sum(duracao(ffprobe, v) for v in videos)
+    if total_s <= 0:
+        return 1200
+    # 12% de folga para o contêiner MPEG-TS dos pedaços HLS
+    kbps = int(orcamento_gb * 8_000_000 * 0.88 / total_s) - AUDIO_KBPS
+    print(f"{len(videos)} vídeos, {total_s / 3600:.1f} h no total. Orçamento de {orcamento_gb:g} GB "
+          f"-> vídeo a {kbps} kbps.")
+    if kbps < 250:
+        sys.exit("O orçamento não comporta todos os vídeos com qualidade aceitável. "
+                 "Aumente --orcamento-gb ou processe menos vídeos.")
+    return min(kbps, 2500)
+
+
+def converter_hls(ffmpeg: str, ffprobe: str, origem: Path, destino: Path, chave: bytes, kbps: int) -> None:
     if destino.exists():
         shutil.rmtree(destino)
     destino.mkdir(parents=True)
@@ -93,17 +122,24 @@ def converter_hls(ffmpeg: str, ffprobe: str, origem: Path, destino: Path, chave:
     chave_arq.write_bytes(chave)
     info = destino.parent / f"{destino.name}.keyinfo"
     info.write_text(f"key\n{chave_arq}\n", encoding="utf-8")
-    escala = ["-vf", "scale=-2:720"] if altura(ffprobe, origem) > 720 else []
+    # Nunca gastar mais que o original; com pouco bitrate, 540p fica mais nítido que 720p.
+    origem_kbps = kbps_origem(ffprobe, origem)
+    if origem_kbps:
+        kbps = max(150, min(kbps, origem_kbps - AUDIO_KBPS))
+    alvo = 540 if kbps < 700 else 720
+    escala = ["-vf", f"scale=-2:{alvo}"] if altura(ffprobe, origem) > alvo else []
     base = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(origem), *escala]
+    taxa = ["-b:v", f"{kbps}k", "-maxrate", f"{int(kbps * 1.5)}k", "-bufsize", f"{kbps * 2}k"]
     saida = [
-        "-c:a", "aac", "-b:a", "96k", "-ac", "2",
+        "-c:a", "aac", "-b:a", f"{AUDIO_KBPS}k", "-ac", "1",
         "-hls_time", "6", "-hls_playlist_type", "vod",
         "-hls_key_info_file", str(info),
         "-hls_segment_filename", str(destino / "seg_%04d.ts"),
         str(destino / "index.m3u8"),
     ]
-    nvenc = ["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "24", "-b:v", "0", "-g", "180"]
-    cpu = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-g", "180"]
+    nvenc = ["-c:v", "h264_nvenc", "-preset", "p6", "-tune", "hq", "-rc", "vbr", "-multipass", "fullres",
+             *taxa, "-g", "180"]
+    cpu = ["-c:v", "libx264", "-preset", "medium", *taxa, "-g", "180"]
     r = subprocess.run(base + nvenc + saida)
     if r.returncode != 0:
         print("    NVENC falhou, usando CPU (mais lento)")
@@ -245,6 +281,8 @@ def main() -> None:
     ap.add_argument("--ffmpeg", default=shutil.which("ffmpeg") or "ffmpeg")
     ap.add_argument("--ffprobe", default=shutil.which("ffprobe") or "ffprobe")
     ap.add_argument("--limite", type=int, default=0, help="processa só N vídeos (teste)")
+    ap.add_argument("--orcamento-gb", type=float, default=9.0,
+                    help="tamanho total de todos os vídeos juntos (padrão 9, para caber nos 10 GB grátis da B2)")
     ap.add_argument("--sem-legendas", action="store_true")
     ap.add_argument("--sem-envio", action="store_true", help="não envia ao R2 nem cadastra (teste local)")
     args = ap.parse_args()
@@ -267,6 +305,7 @@ def main() -> None:
         configurar_cors(s3)
 
     videos = sorted(p for p in raiz.rglob("*") if p.suffix.lower() in {".mp4", ".mov", ".mkv"})
+    kbps = kbps_do_orcamento(args.ffprobe, videos, args.orcamento_gb)
     usados: set[str] = {v["id"] for v in estado.values()}
     feitos = 0
     for n, origem in enumerate(videos, 1):
@@ -286,7 +325,7 @@ def main() -> None:
 
         pasta = saida / vid
         chave = secrets.token_bytes(16)
-        converter_hls(args.ffmpeg, args.ffprobe, origem, pasta, chave)
+        converter_hls(args.ffmpeg, args.ffprobe, origem, pasta, chave, kbps)
         tem_legenda = False
         if not args.sem_legendas:
             print("    legendando...")
