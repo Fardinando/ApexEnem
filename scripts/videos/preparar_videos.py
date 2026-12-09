@@ -143,9 +143,24 @@ def audio_16k(ffmpeg: str, origem: Path):
     return np.frombuffer(bruto, np.int16).astype(np.float32) / 32768.0
 
 
+def dlls_cuda() -> None:
+    """No Windows, mostra ao Python as DLLs do CUDA instaladas pelo pip (nvidia-cublas-cu12, nvidia-cudnn-cu12)."""
+    if os.name != "nt":
+        return
+    import site
+    bases = [Path(p) / "nvidia" for p in site.getsitepackages() + [site.getusersitepackages()]]
+    pastas = [b for base in bases if base.is_dir() for b in base.glob("*/bin") if b.is_dir()]
+    for pasta in pastas:
+        os.add_dll_directory(str(pasta))
+        os.environ["PATH"] = str(pasta) + os.pathsep + os.environ.get("PATH", "")
+    if not any((p / "cublas64_12.dll").exists() for p in pastas):
+        sys.exit("Faltam as DLLs do CUDA. Rode: pip install nvidia-cublas-cu12 nvidia-cudnn-cu12")
+
+
 def legendar(ffmpeg: str, origem: Path, destino_vtt: Path) -> None:
     global _modelo
     if _modelo is None:
+        dlls_cuda()
         from faster_whisper import WhisperModel
         _modelo = WhisperModel("large-v3", device="cuda", compute_type="int8_float16")
     segmentos, _ = _modelo.transcribe(
