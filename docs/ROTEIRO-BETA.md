@@ -25,7 +25,7 @@ O teste foi feito em 09/12/2026 na versão atual (commit be15c09), com 50 alunos
 - [ ] **Vercel:** criar `ADMIN_EMAILS` com o seu e-mail.
 - [ ] **Vercel:** se existir `VITE_ALLOWED_EMAILS`, **apagar** e pôr a mesma lista em `ALLOWED_EMAILS`, que fica só no servidor. A versão `VITE_` deixava os e-mails dos testadores visíveis para qualquer pessoa no código do site.
 - [ ] **Supabase:** ligar *Leaked password protection* (Authentication → Policies), que bloqueia senhas já vazadas.
-- [ ] **Videoaulas:** ativar o R2, gerar o token e rodar o script no PC da RTX (passo a passo em `scripts/videos/README.md`). Depois, criar na Vercel as variáveis `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` e `R2_SECRET_ACCESS_KEY`.
+- [ ] **Videoaulas:** criar o bucket na Backblaze B2 (grátis, sem cartão), gerar a chave e rodar o script no PC da RTX (passo a passo em `scripts/videos/README.md`). Na Vercel: `VIDEO_S3_ENDPOINT`, `VIDEO_S3_BUCKET`, `VIDEO_S3_KEY_ID`, `VIDEO_S3_SECRET`.
 - [ ] Criar um formulário fixo (Google Forms ou Tally) com as perguntas da seção 4. Use um link só, que vale para o beta inteiro.
 - [ ] Criar um grupo de avisos (WhatsApp ou Telegram) só para os testadores.
 - [ ] **LGPD:** quem tem menos de 18 anos só responde pesquisa com o consentimento do responsável, que já é colhido no cadastro. Não pergunte nome completo, escola nem cidade nos formulários; o ID do app basta.
@@ -114,7 +114,7 @@ Objetivo: o aluno chegar confiante na prova. **Não lançar recurso novo nesta f
 | Redações corrigidas | Supabase: `essay_corrections` | queda de 2 semanas seguidas |
 | Erros no servidor | Vercel: *Logs → Errors* | qualquer erro repetido mais de 10 vezes |
 | Banco de questões | Supabase: `question_bank` sem uso, por área | alguma área com menos de 20 |
-| Espaço no R2 | Cloudflare: R2 | acima de 9 GB (o plano gratuito vai até 10 GB) |
+| Armazenamento dos vídeos | Backblaze: *Caps & Alerts* | acima de 9 GB guardados ou saída perto de 3× o guardado |
 | Supabase | Painel: *Usage* | banco acima de 400 MB (o plano gratuito vai até 500 MB) |
 | Cota de IA | Render: logs com 429 | mais de 5 por dia |
 
@@ -122,6 +122,6 @@ Objetivo: o aluno chegar confiante na prova. **Não lançar recurso novo nesta f
 
 - **Site fora do ar:** confira a Vercel (*Deployments*). Se o último deploy quebrou, use *Instant Rollback* para voltar ao anterior.
 - **A IA não responde:** confira se o serviço do Render está de pé (o plano gratuito desliga quando fica parado). Avise no grupo.
-- **Vídeo não toca:** confira as variáveis do R2 na Vercel e se o vídeo está com `published = true` na tabela `video_lessons`.
+- **Vídeo não toca:** confira as variáveis `VIDEO_S3_*` na Vercel e se o vídeo está com `published = true` na tabela `video_lessons`.
 - **Denúncia de conteúdo ou de outro aluno:** responder em até 24 h. Se envolver um menor de idade, avise o responsável.
 - **Vazamento de vídeo gravado da tela:** o nome e o ID na marca d'água mostram quem gravou. Suspenda a conta e guarde a prova.

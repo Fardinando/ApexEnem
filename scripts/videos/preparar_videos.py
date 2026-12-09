@@ -151,20 +151,36 @@ def legendar(origem: Path, destino_vtt: Path) -> None:
     destino_vtt.write_text("\n".join(partes), encoding="utf-8")
 
 
+def config_s3() -> dict:
+    """Armazenamento S3: Backblaze B2 (VIDEO_S3_*) ou Cloudflare R2 (R2_*)."""
+    e = os.environ
+    endpoint = e.get("VIDEO_S3_ENDPOINT") or (
+        f"https://{e['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com" if e.get("R2_ACCOUNT_ID") else "")
+    m = re.search(r"s3\.([a-z0-9-]+)\.backblazeb2\.com", endpoint)
+    return {
+        "endpoint": endpoint.rstrip("/"),
+        "region": e.get("VIDEO_S3_REGION") or (m.group(1) if m else "auto"),
+        "key_id": e.get("VIDEO_S3_KEY_ID") or e.get("R2_ACCESS_KEY_ID", ""),
+        "secret": e.get("VIDEO_S3_SECRET") or e.get("R2_SECRET_ACCESS_KEY", ""),
+        "bucket": e.get("VIDEO_S3_BUCKET") or e.get("R2_BUCKET") or "apexenem-videos",
+    }
+
+
 def cliente_r2():
     import boto3
+    c = config_s3()
     return boto3.client(
         "s3",
-        endpoint_url=f"https://{os.environ['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com",
-        aws_access_key_id=os.environ["R2_ACCESS_KEY_ID"],
-        aws_secret_access_key=os.environ["R2_SECRET_ACCESS_KEY"],
-        region_name="auto",
+        endpoint_url=c["endpoint"],
+        aws_access_key_id=c["key_id"],
+        aws_secret_access_key=c["secret"],
+        region_name=c["region"],
     )
 
 
 def configurar_cors(s3) -> None:
-    """O navegador do aluno baixa os pedaços direto do R2: o bucket precisa aceitar o site."""
-    bucket = os.environ.get("R2_BUCKET", "apexenem-videos")
+    """O navegador do aluno baixa os pedaços direto do bucket: ele precisa aceitar o site."""
+    bucket = config_s3()["bucket"]
     try:
         s3.put_bucket_cors(Bucket=bucket, CORSConfiguration={"CORSRules": [{
             "AllowedOrigins": ["https://www.apexenem.com.br", "https://apexenem.com.br", "http://localhost:3000", "http://localhost:5173"],
@@ -172,12 +188,12 @@ def configurar_cors(s3) -> None:
         }]})
         print("CORS do bucket configurado.")
     except Exception as e:  # token sem permissão de administrador do bucket
-        print(f"AVISO: não consegui configurar o CORS ({e}). Configure no painel do R2 (veja README).")
+        print(f"AVISO: não consegui configurar o CORS ({e}). Configure no painel do armazenamento (veja README).")
 
 
 def enviar_r2(s3, pasta: Path, prefixo: str) -> None:
     tipos = {".ts": "video/mp2t", ".m3u8": "application/vnd.apple.mpegurl", ".vtt": "text/vtt"}
-    bucket = os.environ.get("R2_BUCKET", "apexenem-videos")
+    bucket = config_s3()["bucket"]
     for arq in sorted(pasta.iterdir()):
         if arq.suffix not in tipos:
             continue
@@ -210,7 +226,10 @@ def main() -> None:
 
     carregar_env(Path(__file__).with_name(".env"))
     if not args.sem_envio:
-        faltando = [v for v in ("R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY") if not os.environ.get(v)]
+        c = config_s3()
+        faltando = [n for n, v in (("VIDEO_S3_ENDPOINT", c["endpoint"]), ("VIDEO_S3_KEY_ID", c["key_id"]),
+                                   ("VIDEO_S3_SECRET", c["secret"])) if not v]
+        faltando += [v for v in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY") if not os.environ.get(v)]
         if faltando:
             sys.exit(f"Faltam no scripts/videos/.env: {', '.join(faltando)}")
 

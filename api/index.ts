@@ -204,7 +204,7 @@ app.use((req, res, next) => {
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self' data:",
     "frame-src https://*.hcaptcha.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://www.google.com https://br.wps.com",
-    "connect-src 'self' https://*.r2.cloudflarestorage.com https://*.supabase.co https://openrouter.ai https://enem.dev https://api.enem.dev https://www.google-analytics.com https://region1.google-analytics.com https://pagead2.googlesyndication.com https://securepubads.g.doubleclick.net",
+    "connect-src 'self' https://*.r2.cloudflarestorage.com https://*.backblazeb2.com https://*.supabase.co https://openrouter.ai https://enem.dev https://api.enem.dev https://www.google-analytics.com https://region1.google-analytics.com https://pagead2.googlesyndication.com https://securepubads.g.doubleclick.net",
     "img-src 'self' data: https://storage.googleapis.com https://pagead2.googlesyndication.com https://*.gstatic.com https://*.googleusercontent.com https://www.google-analytics.com",
     "media-src 'self' blob:",
     "worker-src 'self' blob:",
@@ -2526,28 +2526,36 @@ END $$;`;
   }
 }
 
-// ─── Videoaulas (Cloudflare R2) ──────────────────────────────────────────────
+// ─── Videoaulas (armazenamento S3: Backblaze B2 agora, Cloudflare R2 depois) ─
 // Bucket PRIVADO. Os vídeos estão em HLS com os pedaços criptografados
 // (AES-128). Para o aluno logado, o servidor devolve uma playlist com links
 // assinados que expiram e entrega a chave por esta API, só para quem está
 // logado. Link copiado ou arquivo baixado não toca sem a chave.
+// Trocar de provedor = trocar as variáveis VIDEO_S3_* (e reenviar os arquivos).
 const R2_ACCOUNT_ID = process.env.R2_ACCOUNT_ID || "";
-const R2_BUCKET = process.env.R2_BUCKET || "apexenem-videos";
+const VIDEO_S3_ENDPOINT = (process.env.VIDEO_S3_ENDPOINT
+  || (R2_ACCOUNT_ID ? `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com` : "")).replace(/\/+$/, "");
+// B2: a região está no endereço (s3.us-east-005.backblazeb2.com). R2: "auto".
+const VIDEO_S3_REGION = process.env.VIDEO_S3_REGION
+  || VIDEO_S3_ENDPOINT.match(/s3\.([a-z0-9-]+)\.backblazeb2\.com/)?.[1] || "auto";
+const VIDEO_S3_KEY_ID = process.env.VIDEO_S3_KEY_ID || process.env.R2_ACCESS_KEY_ID || "";
+const VIDEO_S3_SECRET = process.env.VIDEO_S3_SECRET || process.env.R2_SECRET_ACCESS_KEY || "";
+const R2_BUCKET = process.env.VIDEO_S3_BUCKET || process.env.R2_BUCKET || "apexenem-videos";
 const R2_LINK_TTL_S = 3 * 3600; // o link de cada pedaço vale 3 h (dá para ver a aula inteira)
 let r2Client: AwsClient | null = null;
 function r2() {
-  if (!r2Client && R2_ACCOUNT_ID && process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY) {
+  if (!r2Client && VIDEO_S3_ENDPOINT && VIDEO_S3_KEY_ID && VIDEO_S3_SECRET) {
     r2Client = new AwsClient({
-      accessKeyId: process.env.R2_ACCESS_KEY_ID,
-      secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
+      accessKeyId: VIDEO_S3_KEY_ID,
+      secretAccessKey: VIDEO_S3_SECRET,
       service: "s3",
-      region: "auto",
+      region: VIDEO_S3_REGION,
     });
   }
   return r2Client;
 }
 const r2ObjectUrl = (key: string) =>
-  `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com/${R2_BUCKET}/${key.split("/").map(encodeURIComponent).join("/")}`;
+  `${VIDEO_S3_ENDPOINT}/${R2_BUCKET}/${key.split("/").map(encodeURIComponent).join("/")}`;
 
 async function r2Presign(key: string, ttl = R2_LINK_TTL_S) {
   const url = new URL(r2ObjectUrl(key));
