@@ -8,6 +8,7 @@ export default function RewardCoinsModal({ open, onClose }: { open: boolean; onC
   const [phase, setPhase] = useState<Phase>('idle');
   const [seconds, setSeconds] = useState(5);
   const [coins, setCoins] = useState(getCoins());
+  const [rewardError, setRewardError] = useState<string | null>(null);
   const rewardedEnabled = String(import.meta.env.VITE_REWARDED_ENABLED || '').toLowerCase() === 'true';
 
   useEffect(() => {
@@ -26,9 +27,11 @@ export default function RewardCoinsModal({ open, onClose }: { open: boolean; onC
 
   useEffect(() => {
     if (phase === 'watching' && seconds === 0) {
-      grantRewarded();
-      setCoins(getCoins());
-      setPhase('done');
+      void grantRewarded().then((r) => {
+        setCoins(getCoins());
+        setRewardError(r.ok ? null : r.error || 'Não foi possível creditar as moedas.');
+        setPhase('done');
+      });
     }
   }, [phase, seconds]);
 
@@ -77,10 +80,10 @@ export default function RewardCoinsModal({ open, onClose }: { open: boolean; onC
 
         {phase === 'done' && (
           <>
-            <div className="mx-auto mb-3 p-2 w-fit rounded-full bg-emerald-100 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
+            <div className={rewardError ? "hidden" : "mx-auto mb-3 p-2 w-fit rounded-full bg-emerald-100 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400"}>
               <Check className="h-6 w-6" aria-hidden="true" />
             </div>
-            <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400 mb-1">+{REWARDED_COINS} moedas creditadas!</p>
+            {rewardError ? (<p className="text-sm font-bold text-amber-600 dark:text-amber-400 mb-1">{rewardError}</p>) : (<p className="text-sm font-bold text-emerald-600 dark:text-emerald-400 mb-1">+{REWARDED_COINS} moedas creditadas!</p>)}
             <p className="text-xs text-slate-400 mb-5">Novo saldo: {coins} moedas.</p>
             <button type="button" onClick={onClose} className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold rounded-xl transition cursor-pointer">Continuar</button>
           </>

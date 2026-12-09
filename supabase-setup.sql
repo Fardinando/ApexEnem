@@ -172,7 +172,7 @@ CREATE TRIGGER on_auth_user_created
 CREATE TABLE IF NOT EXISTS public.wallets (
   user_id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   plan TEXT NOT NULL DEFAULT 'free',
-  coins INTEGER NOT NULL DEFAULT 10,
+  coins INTEGER NOT NULL DEFAULT 15,
   refreshed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   weekly_reset_at TEXT,
   history JSONB NOT NULL DEFAULT '[]'::jsonb,
@@ -186,8 +186,8 @@ DROP POLICY IF EXISTS "insert" ON public.wallets;
 DROP POLICY IF EXISTS "update" ON public.wallets;
 
 CREATE POLICY "read" ON public.wallets FOR SELECT USING (auth.uid() = user_id);
-CREATE POLICY "insert" ON public.wallets FOR INSERT WITH CHECK (auth.uid() = user_id);
-CREATE POLICY "update" ON public.wallets FOR UPDATE USING (auth.uid() = user_id);
+-- Sem INSERT/UPDATE para o aluno: só o backend (service_role) mexe no saldo.
+-- Cobrança de IA e anúncios: ver migrations/2026-12-09-beta-hardening.sql.
 
 -- Beta requests table
 CREATE TABLE IF NOT EXISTS public.beta_requests (

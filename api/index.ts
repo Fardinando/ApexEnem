@@ -35,11 +35,16 @@ function renderHeaders(extra: Record<string, string> = {}): Record<string, strin
 }
 
 // Bot mitigation (achado GoCache): limite global + limites por rota sensível.
+// Consultas de status (polling a cada 2,5 s enquanto a IA trabalha) ficam fora
+// do limite global: sozinhas já dariam 24 req/min e bloqueariam o próprio aluno
+// (e alunos atrás do mesmo IP — escola, 4G com CGNAT).
+const POLLING_PATH = /^\/api\/(ai-task|status|questions\/status|questions\/status-batch|repertoires\/status)(\/|$|\?)/;
 const apiLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 20,
+  max: 90,
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req) => req.method === "GET" && POLLING_PATH.test(req.originalUrl || req.url),
   message: { error: "Muitas requisições. Tente novamente em 1 minuto." }
 });
 
@@ -235,20 +240,32 @@ app.use((req, res, next) => {
 });
 
 const requireAuth = async (req: any, res: any, next: any) => {
+  // Rotas abertas a visitantes. As de IA NÃO estão aqui: exigem login (gastam
+  // cota dos provedores e custam moedas). Exceção: repertórios, página pública
+  // com limite apertado por IP para visitante.
   const publicRoutes = [
     "/confirm-email", "/send-confirmation", "/credentials-status",
     "/supabase/keep-alive", "/auth-access", "/repertoires",
-    "/enem-questions", "/questions", "/correct",
-    "/openrouter-chat", "/generate-learning-exercises",
-    "/lesson", "/lesson-v2", "/chapter-lesson", "/questoes-ai", "/stats", "/simulado-explanation",
-    "/pratica-questoes", "/classify-question", "/ai-task", "/beta-request",
+    "/enem-questions", "/stats", "/beta-request",
     "/contact", "/denuncia", "/password-reset-request",
-    "/send-parental-notice", "/responsavel/dashboard", "/parent/signup"
+    "/send-parental-notice", "/responsavel/dashboard", "/parent/signup",
+    "/retention",
   ];
   const checkPath = req.path.startsWith("/api/") ? req.path : `/api${req.path}`;
-    if (publicRoutes.includes(req.path) || publicRoutes.includes(checkPath) || req.path.startsWith("/questions/status/") || req.path.startsWith("/questions/status-batch") || req.path.startsWith("/ai-task/") || req.path.startsWith("/repertoires/status/") || req.path.startsWith("/status/")) return next();
-
+  const isPublic = publicRoutes.includes(req.path) || publicRoutes.includes(checkPath) || req.path.startsWith("/repertoires/status/") || checkPath.startsWith("/api/repertoires/status/");
   const authHeader = req.headers.authorization;
+
+  if (isPublic) {
+    // Login opcional: se veio token válido, anexa o usuário (cobrança de moedas).
+    if (authHeader?.startsWith("Bearer ") && supabaseAdmin) {
+      try {
+        const { data: { user } } = await supabaseAdmin.auth.getUser(authHeader.replace("Bearer ", ""));
+        if (user) { req.user = user; req.userEmail = user.email?.toLowerCase() || ""; }
+      } catch { /* segue como visitante */ }
+    }
+    return next();
+  }
+
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     return res.status(401).json({ error: "Autenticação necessária. Envie um token Bearer." });
   }
@@ -270,6 +287,12 @@ const requireAuth = async (req: any, res: any, next: any) => {
 };
 
 app.use("/api/", requireAuth);
+
+// IAs ainda sem custo em moedas: limite por usuário para proteger a cota gratuita.
+app.use([
+  "/api/lesson-v2", "/api/chapter-lesson", "/api/questoes-ai", "/api/pratica-questoes",
+  "/api/simulado-explanation", "/api/generate-learning-exercises", "/api/openrouter-chat", "/api/classify-question",
+], distributedRateLimit({ name: "ai-free", max: 60, windowSec: 3600 }));
 
 function tryParse(text: string): any | null {
   try { return JSON.parse(text); } catch { return null; }
@@ -419,7 +442,7 @@ function sanitizeQuestions(questions: any[]): any[] {
   }));
 }
 
-async function callAI(opts: { systemPrompt?: string; userPrompt: string; maxTokens?: number; temperature?: number; timeout?: number; type?: string }): Promise<string> {
+async function callAI(opts: { systemPrompt?: string; userPrompt: string; maxTokens?: number; temperature?: number; timeout?: number; type?: string; charge?: { userId: string; feature: AiFeature } }): Promise<string> {
   const renderUrl = process.env.RENDER_PROCESS_URL;
   if (!renderUrl) throw new Error("RENDER_PROCESS_URL not set");
   const base = renderUrl.replace(/\/+$/, "");
@@ -428,6 +451,9 @@ async function callAI(opts: { systemPrompt?: string; userPrompt: string; maxToke
 
   const triage = aiTriage(opts.userPrompt);
   if (!triage.ok) throw new Error(`TRIAGEM:${triage.reason}`);
+
+  // Reserva as moedas ANTES de mandar para a IA (lança InsufficientCoins).
+  if (opts.charge) await reserveCoins(opts.charge.userId, opts.charge.feature, [cura]);
 
   try {
     const r = await fetch(`${base}/api/process`, {
@@ -441,10 +467,17 @@ async function callAI(opts: { systemPrompt?: string; userPrompt: string; maxToke
         maxTokens: opts.maxTokens || 8192,
         temperature: opts.temperature ?? 0.85,
       }),
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(8000),
     });
-    if (!r.ok) console.error("[callAI] Render /api/process returned", r.status);
+    if (!r.ok) {
+      // Antes isso virava "PENDING" mesmo com o job recusado: o aluno esperava
+      // 150 s por uma tarefa que nunca existiu. Agora o erro sobe na hora.
+      console.error("[callAI] Render /api/process returned", r.status);
+      throw new Error(r.status === 429 ? "AIBUSY" : "AIDOWN");
+    }
   } catch (err: any) {
+    if (opts.charge) await cancelCharge(cura);
+    if (err?.message === "AIBUSY") throw new Error("Servidor de IA lotado no momento. Tente de novo em 1 minuto.");
     console.error("[callAI] failed to reach Render:", err?.message);
     throw new Error("Serviço de IA indisponível. Tente novamente.");
   }
@@ -767,6 +800,8 @@ function normalizeRepertoires(parsed: any): { categories: any[] } {
 app.post(
   "/api/repertoires",
   distributedRateLimit({ name: "repertoires", max: 20, windowSec: 3600 }),
+  // Visitante sem login: no máximo 3 pesquisas por hora por IP.
+  (req: any, res: any, next: any) => (req.user ? next() : distributedRateLimit({ name: "repertoires-anon", max: 3, windowSec: 3600 })(req, res, next)),
   validateBody(z.object({ theme: z.string().trim().min(4).max(300) })),
   async (req, res) => {
     const { theme } = req.body;
@@ -812,7 +847,7 @@ REGRAS CRÍTICAS:
 Apenas JSON puro.`;
 
     try {
-      const raw = await callAI({ systemPrompt, userPrompt, maxTokens: 4096, temperature: 0.5, timeout: 25000, type: "repertoires" });
+      const raw = await callAI({ systemPrompt, userPrompt, maxTokens: 4096, temperature: 0.5, timeout: 25000, type: "repertoires", charge: (req as any).user ? { userId: (req as any).user.id, feature: "repertoires" } : undefined });
       const data = extractJsonFromText(raw);
       if (!data?.categories) {
         return res.status(503).json({ error: "Resposta da IA inválida. Tente novamente." });
@@ -825,6 +860,7 @@ Apenas JSON puro.`;
       if (err?.message?.startsWith("PENDING:")) {
         return res.json({ pending: true, cura: err.message.replace("PENDING:", ""), message: "Repertórios em processamento via IA..." });
       }
+      if (err instanceof InsufficientCoins) return insufficientResponse(res);
       if (err?.message?.startsWith("TRIAGEM:")) {
         return res.status(400).json({ error: "Tema não aceito pela triagem de IA." });
       }
@@ -837,28 +873,22 @@ Apenas JSON puro.`;
 // Status dos repertórios: quando o job termina, normalizamos (títulos + links
 // de busca válidos) ANTES de devolver ao cliente.
 app.get("/api/repertoires/status/:cura", async (req, res) => {
-  const renderUrl = process.env.RENDER_PROCESS_URL;
-  if (!renderUrl) return res.status(503).json({ error: "Serviço indisponível." });
-  try {
-    const r = await fetch(`${renderUrl.replace(/\/+$/, "")}/api/status/${req.params.cura}`, {
-      headers: renderHeaders(),
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!r.ok) return res.status(502).json({ error: "Render returned " + r.status });
-    const data = await r.json();
-    if (data?.status === "done" && typeof data.result === "string") {
-      let parsed: any = null;
-      try { parsed = extractJsonFromText(data.result); } catch { parsed = null; }
-      if (parsed?.categories) {
-        await verifyItemTitles(parsed.categories); // confirma/corrige título via Wikipédia
-      }
-      const normalized = normalizeRepertoires(parsed);
-      return res.json({ status: "done", result: { categories: normalized.categories } });
+  const cura = req.params.cura;
+  const s = await fetchRenderStatus(cura);
+  if (!s.ok) return res.status(s.httpStatus).json({ error: "Serviço de IA indisponível." });
+  const data = s.data;
+  if (data?.status === "done" && typeof data.result === "string") {
+    let parsed: any = null;
+    try { parsed = extractJsonFromText(data.result); } catch { parsed = null; }
+    if (parsed?.categories) {
+      await verifyItemTitles(parsed.categories); // confirma/corrige título via Wikipédia
     }
-    return res.json({ status: data?.status, error: data?.error });
-  } catch (err: any) {
-    return res.status(502).json({ error: "Render unavailable: " + (err?.message || "timeout") });
+    const normalized = normalizeRepertoires(parsed);
+    await settleCharge(cura);
+    return res.json({ status: "done", result: { categories: normalized.categories } });
   }
+  if (data?.status === "error") await cancelCharge(cura);
+  return res.json({ status: data?.status, error: data?.error });
 });
 
 // ─── IA Professora (Apex) — planos de aula ───────────────────────────────────
@@ -883,7 +913,7 @@ Retorne EXATAMENTE:
 Apenas JSON puro.`;
 
     try {
-      const raw = await callAI({ systemPrompt, userPrompt, maxTokens: 3072, temperature: 0.7, timeout: 25000 });
+      const raw = await callAI({ systemPrompt, userPrompt, maxTokens: 3072, temperature: 0.7, timeout: 25000, charge: { userId: (req as any).user.id, feature: "teacherPlan" } });
       const data = extractJsonFromText(raw);
       if (!data?.steps) return res.status(503).json({ error: "Resposta da IA inválida." });
       return res.json(data);
@@ -891,6 +921,7 @@ Apenas JSON puro.`;
       if (err?.message?.startsWith("PENDING:")) {
         return res.json({ pending: true, cura: err.message.replace("PENDING:", ""), message: "Plano de aula em processamento..." });
       }
+      if (err instanceof InsufficientCoins) return insufficientResponse(res);
       if (err?.message?.startsWith("TRIAGEM:")) return res.status(400).json({ error: "Conteúdo não aceito pela triagem." });
       return res.status(503).json({ error: "Serviço de IA indisponível." });
     }
@@ -1025,6 +1056,7 @@ Retorne APENAS este JSON (sem markdown, sem explicações antes ou depois):
       maxTokens: 4096,
       temperature: 0,
       timeout: 25000,
+      charge: { userId: (req as any).user.id, feature: 'essayCorrection' },
     });
 
     const data = extractJsonFromText(raw);
@@ -1050,6 +1082,7 @@ Retorne APENAS este JSON (sem markdown, sem explicações antes ou depois):
       weaknesses: (data.weaknesses || []).slice(0, 3),
     });
   } catch (err: any) {
+    if (err instanceof InsufficientCoins) return insufficientResponse(res);
     console.error('[correct] AI failed:', err?.message || err);
     if (err?.message?.startsWith("PENDING:")) {
       const cura = err.message.replace("PENDING:", "");
@@ -1125,134 +1158,130 @@ app.post("/api/questions", async (req, res) => {
   const url = `${renderUrl.replace(/\/+$/, "")}/api/process`;
   console.log("[questions] Sending", numQuestions, "parallel jobs to:", url);
 
-  const curas: string[] = [];
-  const jobs = [];
+  const curas: string[] = Array.from({ length: numQuestions }, () => crypto.randomUUID());
+  try {
+    await reserveCoins((req as any).user.id, "aiQuestion", curas);
+  } catch (err) {
+    if (err instanceof InsufficientCoins) return insufficientResponse(res);
+    throw err;
+  }
 
-  for (let i = 0; i < numQuestions; i++) {
-    const cura = crypto.randomUUID();
-    curas.push(cura);
+  // Sem atraso entre os envios: a fila do serviço de IA organiza a ordem.
+  const results = await Promise.all(curas.map((cura, i) => {
     const prompt = promptDef.buildPrompt(1, targetArea, referenceQuestions, hardSubjects) as string;
-    const delay = i * 3000;
-    jobs.push(
-      new Promise(resolve => setTimeout(resolve, delay)).then(() =>
-        fetch(url, {
-          method: "POST",
-          headers: renderHeaders(),
-          body: JSON.stringify({ cura, prompt, type: "questions", maxTokens: 4096, temperature: 0.9 }),
-          signal: AbortSignal.timeout(5000),
-        }).catch(err => {
-          console.error("[questions] Failed job", i, ":", err?.message);
-          return null;
-        })
-      )
-    );
+    return fetch(url, {
+      method: "POST",
+      headers: renderHeaders(),
+      body: JSON.stringify({ cura, prompt, type: "questions", maxTokens: 4096, temperature: 0.9 }),
+      signal: AbortSignal.timeout(8000),
+    }).catch(err => {
+      console.error("[questions] Failed job", i, ":", err?.message);
+      return null;
+    });
+  }));
+
+  const accepted = curas.filter((_, i) => results[i]?.ok);
+  await Promise.all(curas.filter((_, i) => !results[i]?.ok).map(cancelCharge));
+  console.log("[questions] Submitted", accepted.length, "of", numQuestions, "jobs");
+
+  if (accepted.length === 0) {
+    const busy = results.some(r => r?.status === 429);
+    return res.status(busy ? 503 : 502).json({ error: busy ? "Servidor de IA lotado no momento. Tente de novo em 1 minuto." : "Serviço de IA indisponível. Tente novamente." });
   }
 
-  const results = await Promise.all(jobs);
-  const successCount = results.filter(r => r && r.ok).length;
-  console.log("[questions] Submitted", successCount, "of", numQuestions, "jobs");
-
-  if (successCount === 0) {
-    return res.status(502).json({ error: "Render service unavailable" });
-  }
-
-  return res.json({ curas });
+  return res.json({ curas: accepted });
 });
 
-app.get("/api/questions/status/:cura", async (req, res) => {
-  const renderUrl = process.env.RENDER_PROCESS_URL;
-  if (!renderUrl) {
-    return res.status(503).json({ error: "Serviço indisponível." });
-  }
+// ─── Status das tarefas de IA ────────────────────────────────────────────────
+// • Render 404 (tarefa sumiu: reinício do serviço ou expirou) vira status
+//   "error" na hora — antes o front ficava 150 s esperando à toa.
+// • "done" liquida a cobrança de moedas; "error" cancela a reserva.
+const EXPIRED_MSG = "A tarefa expirou ou o servidor de IA reiniciou. Tente novamente.";
 
-  const url = `${renderUrl.replace(/\/+$/, "")}/api/status/${req.params.cura}`;
+async function fetchRenderStatus(cura: string): Promise<{ ok: boolean; httpStatus: number; data: any }> {
+  const renderUrl = process.env.RENDER_PROCESS_URL;
+  if (!renderUrl) return { ok: false, httpStatus: 503, data: null };
   try {
-    const ctrl = new AbortController();
-    const tid = setTimeout(() => ctrl.abort(), 15000);
-    const r = await fetch(url, { headers: renderHeaders(), signal: ctrl.signal });
-    clearTimeout(tid);
-    if (!r.ok) {
-      console.log("[questions/status] Render returned:", r.status);
-      return res.status(502).json({ error: "Render returned " + r.status });
-    }
-    const data = await r.json();
-    if (data.status === "done" && Array.isArray(data.result)) {
-      data.result = sanitizeQuestions(data.result);
-    }
-    return res.json(data);
-  } catch (err: any) {
-    console.error("[questions/status] Failed:", err?.name, err?.message);
-    return res.status(502).json({ error: "Render unavailable: " + (err?.message || "timeout") });
+    const r = await fetch(`${renderUrl.replace(/\/+$/, "")}/api/status/${encodeURIComponent(cura)}`, {
+      headers: renderHeaders(),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (r.status === 404) return { ok: true, httpStatus: 200, data: { cura, status: "error", error: EXPIRED_MSG } };
+    if (!r.ok) return { ok: false, httpStatus: 502, data: null };
+    return { ok: true, httpStatus: 200, data: await r.json() };
+  } catch {
+    return { ok: false, httpStatus: 502, data: null };
   }
+}
+
+/** Correção de redação no caminho assíncrono: limita notas e soma o total. */
+function normalizeEssayResult(result: string): string {
+  const data = extractJsonFromText(result);
+  if (!Array.isArray(data?.competencies)) return result;
+  const competencies = data.competencies.map((c: any) => ({
+    id: c.id,
+    name: c.name || `Competência ${c.id}`,
+    description: c.description || "",
+    score: Math.min(200, Math.max(0, Math.round((Number(c.score) || 0) / 40) * 40)),
+    feedback: c.feedback || "",
+  }));
+  return JSON.stringify({
+    score: competencies.reduce((a: number, c: any) => a + c.score, 0),
+    generalFeedback: data.generalFeedback || "Correção realizada com sucesso.",
+    competencies,
+    strengths: (data.strengths || []).slice(0, 3),
+    weaknesses: (data.weaknesses || []).slice(0, 3),
+  });
+}
+
+async function finishStatus(cura: string, data: any) {
+  if (data?.status === "done") await settleCharge(cura);
+  else if (data?.status === "error") await cancelCharge(cura);
+}
+
+app.get("/api/questions/status/:cura", async (req, res) => {
+  const cura = req.params.cura;
+  const s = await fetchRenderStatus(cura);
+  if (!s.ok) return res.status(s.httpStatus).json({ error: "Serviço de IA indisponível." });
+  const data = s.data;
+  if (data.status === "done" && Array.isArray(data.result)) data.result = sanitizeQuestions(data.result);
+  await finishStatus(cura, data);
+  return res.json(data);
 });
 
 app.get("/api/status/:cura", async (req, res) => {
-  const renderUrl = process.env.RENDER_PROCESS_URL;
-  if (!renderUrl) {
-    return res.status(503).json({ error: "Serviço indisponível." });
-  }
-
-  const url = `${renderUrl.replace(/\/+$/, "")}/api/status/${req.params.cura}`;
-  try {
-    const ctrl = new AbortController();
-    const tid = setTimeout(() => ctrl.abort(), 10000);
-    const r = await fetch(url, { headers: renderHeaders(), signal: ctrl.signal });
-    clearTimeout(tid);
-    if (!r.ok) {
-      return res.status(502).json({ error: "Render returned " + r.status });
-    }
-    const data = await r.json();
-    return res.json(data);
-  } catch (err: any) {
-    console.error("[status] Failed:", err?.name, err?.message);
-    return res.status(502).json({ error: "Render unavailable: " + (err?.message || "timeout") });
-  }
+  const cura = req.params.cura;
+  const s = await fetchRenderStatus(cura);
+  if (!s.ok) return res.status(s.httpStatus).json({ error: "Serviço de IA indisponível." });
+  await finishStatus(cura, s.data);
+  return res.json(s.data);
 });
 
 app.get("/api/questions/status-batch", async (req, res) => {
-  const renderUrl = process.env.RENDER_PROCESS_URL;
-  if (!renderUrl) {
-    return res.status(503).json({ error: "Serviço indisponível." });
-  }
-
-  const curasParam = req.query.curas as string;
-  if (!curasParam) {
-    return res.status(400).json({ error: "curas query param required" });
-  }
-
-  const curas = curasParam.split(",").filter(Boolean);
+  const curasParam = String(req.query.curas || "");
+  if (!curasParam) return res.status(400).json({ error: "curas query param required" });
+  const curas = curasParam.split(",").filter(Boolean).slice(0, 10);
   const results = await Promise.all(curas.map(async (cura) => {
-    try {
-      const url = `${renderUrl.replace(/\/+$/, "")}/api/status/${cura}`;
-      const ctrl = new AbortController();
-      const tid = setTimeout(() => ctrl.abort(), 10000);
-      const r = await fetch(url, { headers: renderHeaders(), signal: ctrl.signal });
-      clearTimeout(tid);
-      if (!r.ok) return { cura, status: "error", result: null };
-      const data = await r.json();
-      if (data.status === "done" && Array.isArray(data.result)) {
-        data.result = sanitizeQuestions(data.result);
-      }
-      return data;
-    } catch {
-      return { cura, status: "error", result: null };
-    }
+    const s = await fetchRenderStatus(cura);
+    if (!s.ok) return { cura, status: "processing", result: null }; // falha transitória: tenta de novo
+    const data = s.data;
+    if (data.status === "done" && Array.isArray(data.result)) data.result = sanitizeQuestions(data.result);
+    await finishStatus(cura, data);
+    return data;
   }));
-
   return res.json(results);
 });
 
 app.get("/api/ai-task/:cura", async (req, res) => {
-  const renderUrl = process.env.RENDER_PROCESS_URL;
-  if (!renderUrl) return res.status(503).json({ error: "Serviço indisponível." });
-  try {
-    const r = await fetch(`${renderUrl.replace(/\/+$/, "")}/api/status/${req.params.cura}`, { headers: renderHeaders(), signal: AbortSignal.timeout(8000) });
-    if (!r.ok) return res.status(502).json({ error: "Render returned " + r.status });
-    const data = await r.json();
-    return res.json(data);
-  } catch (err: any) {
-    return res.status(502).json({ error: "Render unavailable: " + (err?.message || "timeout") });
+  const cura = req.params.cura;
+  const s = await fetchRenderStatus(cura);
+  if (!s.ok) return res.status(s.httpStatus).json({ error: "Serviço de IA indisponível." });
+  const data = s.data;
+  if (data.status === "done" && typeof data.result === "string") {
+    try { data.result = normalizeEssayResult(data.result); } catch { /* não é correção */ }
   }
+  await finishStatus(cura, data);
+  return res.json(data);
 });
 
 app.post("/api/openrouter-chat",
@@ -1345,7 +1374,7 @@ IMPORTANTE: Volume de texto importa — não entregue aulas curtas. Uma aula bem
 }`;
 
   try {
-    const raw = await callAI({ systemPrompt, userPrompt, maxTokens: 8192, temperature: 0.85, timeout: 45000, type: 'lesson' });
+    const raw = await callAI({ systemPrompt, userPrompt, maxTokens: 8192, temperature: 0.85, timeout: 45000, type: 'lesson', charge: { userId: (req as any).user.id, feature: 'lesson' } });
 
     const cleaned = raw.replace(/```json/g, '').replace(/```/g, '').trim();
     let lesson: any = null;
@@ -1376,6 +1405,7 @@ IMPORTANTE: Volume de texto importa — não entregue aulas curtas. Uma aula bem
     if (err?.message?.startsWith("PENDING:")) {
       return res.json({ pending: true, cura: err.message.replace("PENDING:", ""), message: "Aula em processamento via IA..." });
     }
+    if (err instanceof InsufficientCoins) return insufficientResponse(res);
   }
 
   return res.status(503).json({ error: "Não foi possível gerar a aula agora. Tente novamente em alguns segundos." });
@@ -1764,8 +1794,10 @@ app.get("/api/supabase/get-progress", async (req, res) => {
 });
 
 // ─── Wallet (moedas) — persistente por usuário ───────────────────────────────
-const WALLET_MONTHLY_COINS: Record<string, number> = { free: 10, pro: 600, apex: 2000 };
-const WALLET_WEEKLY_RESET_COINS = 10;
+const WALLET_MONTHLY_COINS: Record<string, number> = { free: 15, pro: 600, apex: 2000 };
+// Mesmo valor do front (src/config/plans.ts → WEEKLY_RESET_COINS = 15): o suficiente
+// para 1 correção de redação (13). Antes era 10 e o aluno novo não conseguia corrigir.
+const WALLET_WEEKLY_RESET_COINS = 15;
 const WALLET_MAX_COINS = 10_000_000;
 
 function walletIsoWeekKey(d: Date): string {
@@ -1788,7 +1820,7 @@ function normalizeWalletRow(row: any) {
   const history: any[] = Array.isArray(row?.history) ? row.history.slice(0, 100) : [];
 
   if (plan === "free") {
-    // Free: recarrega para 10 moedas no início de cada semana ISO.
+    // Free: recarrega para 15 moedas no início de cada semana ISO.
     const week = walletIsoWeekKey(now);
     if (weeklyResetAt !== week) {
       coins = WALLET_WEEKLY_RESET_COINS;
@@ -1809,67 +1841,147 @@ function normalizeWalletRow(row: any) {
   return { plan, coins, refreshed_at: refreshedAt, weekly_reset_at: weeklyResetAt, history: history.slice(0, 100) };
 }
 
-app.get("/api/wallet", async (req: any, res) => {
-  const userId = req.user?.id;
-  if (!userId) return res.status(401).json({ error: "Usuário não autenticado." });
-  if (!supabaseAdmin) return res.status(503).json({ error: "Serviço indisponível." });
+// ─── Carteira: o SERVIDOR é a fonte da verdade ───────────────────────────────
+// Antes o navegador mandava "coins" e "plan" e o servidor gravava — qualquer
+// aluno podia se dar moedas ou o plano Apex. Agora:
+//   • moedas só saem por reserva + liquidação de uma tarefa de IA (ai_charges);
+//   • a cobrança acontece quando o resultado é ENTREGUE (falhou = não cobra);
+//   • anúncio recompensado credita +5 no servidor, com teto diário;
+//   • o plano só muda pelo servidor (pagamento).
+const AI_PENDING_WINDOW_MIN = 15;
 
-  try {
-    const { data, error } = await supabaseAdmin
-      .from("wallets")
-      .select("plan, coins, refreshed_at, weekly_reset_at, history")
-      .eq("user_id", userId)
-      .maybeSingle();
-
-    if (error) {
-      console.warn("Wallet fetch error:", error.message);
-      return res.status(500).json({ error: "Erro ao carregar carteira." });
-    }
-
-    const normalized = normalizeWalletRow(data);
+async function loadWallet(userId: string) {
+  const { data, error } = await supabaseAdmin
+    .from("wallets")
+    .select("plan, coins, refreshed_at, weekly_reset_at, history")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  const normalized = normalizeWalletRow(data);
+  const changed = !data
+    || data.coins !== normalized.coins
+    || data.weekly_reset_at !== normalized.weekly_reset_at
+    || data.refreshed_at !== normalized.refreshed_at;
+  if (changed) {
     const { error: upErr } = await supabaseAdmin
       .from("wallets")
       .upsert({ user_id: userId, ...normalized, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
     if (upErr) console.warn("Wallet upsert warning:", upErr.message);
+  }
+  // Saldo exibido = saldo - reservas de tarefas de IA ainda em andamento.
+  const since = new Date(Date.now() - AI_PENDING_WINDOW_MIN * 60000).toISOString();
+  const { data: pend } = await supabaseAdmin
+    .from("ai_charges")
+    .select("cost")
+    .eq("user_id", userId)
+    .eq("status", "pending")
+    .gte("created_at", since);
+  const reserved = (pend || []).reduce((a: number, r: any) => a + (r.cost || 0), 0);
+  return { ...normalized, coins: Math.max(0, normalized.coins - reserved), reserved };
+}
 
-    return res.json({ success: true, wallet: normalized });
+function walletJson(w: any) {
+  return {
+    plan: w.plan,
+    coins: w.coins,
+    refreshedAt: w.refreshed_at,
+    weeklyResetAt: w.weekly_reset_at,
+    history: w.history,
+  };
+}
+
+/** Custo no servidor de cada tarefa de IA (por job enviado ao serviço de IA). */
+const AI_COSTS = {
+  essayCorrection: 13,
+  aiQuestion: 1,     // por questão entregue (o pedido padrão gera 3 = 3 moedas)
+  lesson: 7,
+  repertoires: 5,
+  teacherPlan: 11,
+} as const;
+type AiFeature = keyof typeof AI_COSTS;
+
+class InsufficientCoins extends Error {}
+
+/** Reserva moedas para as tarefas (curas). Lança InsufficientCoins se faltar saldo. */
+async function reserveCoins(userId: string, feature: AiFeature, curas: string[]) {
+  await loadWallet(userId); // aplica recarga semanal/mensal antes de checar saldo
+  const { data, error } = await supabaseAdmin.rpc("ai_reserve", {
+    p_user: userId, p_curas: curas, p_feature: feature, p_cost_each: AI_COSTS[feature],
+  });
+  if (error) {
+    // Falha de infraestrutura não deve travar o aluno: registra e segue sem cobrar.
+    console.error("[coins] ai_reserve falhou:", error.message);
+    return;
+  }
+  if (data !== true) throw new InsufficientCoins("Saldo de moedas insuficiente.");
+}
+
+/** Liquida (cobra) quando o resultado da tarefa é entregue ao aluno. */
+async function settleCharge(cura: string) {
+  if (!supabaseAdmin || !cura) return;
+  const { error } = await supabaseAdmin.rpc("ai_settle", { p_cura: cura });
+  if (error) console.error("[coins] ai_settle falhou:", error.message);
+}
+
+/** Cancela a reserva quando a tarefa falha (aluno não paga). */
+async function cancelCharge(cura: string) {
+  if (!supabaseAdmin || !cura) return;
+  const { error } = await supabaseAdmin.rpc("ai_cancel", { p_cura: cura });
+  if (error) console.error("[coins] ai_cancel falhou:", error.message);
+}
+
+function insufficientResponse(res: any) {
+  return res.status(402).json({ error: "Saldo de moedas insuficiente. Assista a um anúncio para ganhar moedas ou aguarde a recarga semanal.", insufficientCoins: true });
+}
+
+app.get("/api/wallet", async (req: any, res) => {
+  const userId = req.user?.id;
+  if (!userId) return res.status(401).json({ error: "Usuário não autenticado." });
+  if (!supabaseAdmin) return res.status(503).json({ error: "Serviço indisponível." });
+  try {
+    const w = await loadWallet(userId);
+    return res.json({ success: true, wallet: walletJson(w) });
   } catch (err: any) {
     console.error("Wallet load failed:", err.message);
     return res.status(500).json({ error: "Erro interno ao carregar carteira." });
   }
 });
 
+// Compat: clientes antigos ainda fazem POST com o estado inteiro. O servidor
+// IGNORA coins/plan enviados e só devolve o saldo real.
 app.post("/api/wallet", async (req: any, res) => {
   const userId = req.user?.id;
   if (!userId) return res.status(401).json({ error: "Usuário não autenticado." });
   if (!supabaseAdmin) return res.status(503).json({ error: "Serviço indisponível." });
-
-  const body = req.body || {};
-  const plan: string = ["free", "pro", "apex"].includes(body.plan) ? body.plan : "free";
-  const coins = Number.isFinite(body.coins) ? Math.max(0, Math.min(WALLET_MAX_COINS, Math.floor(body.coins))) : WALLET_WEEKLY_RESET_COINS;
-  const weeklyResetAt: string = typeof body.weeklyResetAt === "string" && body.weeklyResetAt ? body.weeklyResetAt : walletIsoWeekKey(new Date());
-  const refreshedAt: string = typeof body.refreshedAt === "string" && body.refreshedAt ? body.refreshedAt : new Date().toISOString();
-  const history: any[] = Array.isArray(body.history)
-    ? body.history
-        .filter((h: any) => h && Number.isFinite(h.delta))
-        .slice(0, 100)
-        .map((h: any) => ({ ts: Number.isFinite(h.ts) ? h.ts : Date.now(), delta: Math.floor(h.delta), reason: String(h.reason || "").slice(0, 120) }))
-    : [];
-
   try {
-    const row = { user_id: userId, plan, coins, refreshed_at: refreshedAt, weekly_reset_at: weeklyResetAt, history, updated_at: new Date().toISOString() };
-    const { error } = await supabaseAdmin.from("wallets").upsert(row, { onConflict: "user_id" });
-    if (error) {
-      console.warn("Wallet save error:", error.message);
-      return res.status(500).json({ error: "Erro ao salvar carteira." });
-    }
-    const normalized = normalizeWalletRow(row);
-    return res.json({ success: true, wallet: normalized });
+    const w = await loadWallet(userId);
+    return res.json({ success: true, wallet: walletJson(w) });
   } catch (err: any) {
-    console.error("Wallet save failed:", err.message);
-    return res.status(500).json({ error: "Erro interno ao salvar carteira." });
+    console.error("Wallet load failed:", err.message);
+    return res.status(500).json({ error: "Erro interno ao carregar carteira." });
   }
 });
+
+// Anúncio recompensado: +5 moedas (múltiplo de 5), no máximo 20 por dia.
+app.post("/api/wallet/reward",
+  distributedRateLimit({ name: "wallet-reward", max: 20, windowSec: 86400 }),
+  async (req: any, res) => {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ error: "Usuário não autenticado." });
+    if (!supabaseAdmin) return res.status(503).json({ error: "Serviço indisponível." });
+    try {
+      await loadWallet(userId);
+      const { data, error } = await supabaseAdmin.rpc("wallet_reward", { p_user: userId, p_amount: 5, p_daily_cap: 20 });
+      if (error) throw new Error(error.message);
+      if (data === null) return res.status(429).json({ error: "Limite diário de anúncios recompensados atingido. Volte amanhã!" });
+      const w = await loadWallet(userId);
+      return res.json({ success: true, wallet: walletJson(w), granted: 5 });
+    } catch (err: any) {
+      console.error("Wallet reward failed:", err.message);
+      return res.status(500).json({ error: "Erro ao creditar moedas." });
+    }
+  }
+);
 
 app.post("/api/supabase/setup", async (req, res) => {
   const supabaseUrl = process.env.SUPABASE_URL;
@@ -2064,7 +2176,9 @@ app.get("/api/retention", async (req, res) => {
   const cronHeader = req.headers["x-vercel-cron"];
   const cronSecret = process.env.CRON_SECRET;
   const authHeader = req.headers.authorization;
-  const ok = cronHeader === "1" || (cronSecret && authHeader === `Bearer ${cronSecret}`);
+  // Com CRON_SECRET definido, só a Vercel (que envia o Bearer) passa — o header
+  // x-vercel-cron pode ser forjado por qualquer um.
+  const ok = cronSecret ? authHeader === `Bearer ${cronSecret}` : cronHeader === "1";
   if (!ok) return res.status(401).json({ error: "unauthorized" });
   if (!supabaseAdmin) return res.json({ status: "supabase_not_configured" });
 
@@ -2162,13 +2276,30 @@ app.post("/api/send-parental-notice",
   distributedRateLimit({ name: "parental-notice", max: 10, windowSec: 3600 }),
   validateBody(z.object({
     student_id: z.string().uuid(),
-    student_name: z.string().trim().min(1).max(120),
-    student_email: z.string().email(),
-    parent_email: z.string().email(),
-    birthdate: z.string().min(8).max(20),
+    // Os demais campos ainda chegam de clientes antigos, mas são ignorados.
+    student_name: z.string().max(200).optional(),
+    student_email: z.string().max(320).optional(),
+    parent_email: z.string().max(320).optional(),
+    birthdate: z.string().max(20).optional(),
   })),
   async (req, res) => {
-    const { student_id, student_name, student_email, parent_email, birthdate } = req.body;
+    const { student_id } = req.body;
+    // Antes qualquer pessoa podia disparar este e-mail para qualquer endereço,
+    // com qualquer nome. Agora os dados vêm do CADASTRO REAL do aluno: só sai
+    // para o responsável que o próprio aluno informou, uma única vez, e só
+    // logo após o cadastro.
+    if (!supabaseAdmin) return res.status(503).json({ error: "Serviço indisponível." });
+    const { data: got, error: getErr } = await supabaseAdmin.auth.admin.getUserById(student_id);
+    const u = got?.user;
+    const meta: any = u?.user_metadata || {};
+    const createdMs = u?.created_at ? new Date(u.created_at).getTime() : 0;
+    if (getErr || !u || !meta.parent_email || meta.parent_notice_sent_at || Date.now() - createdMs > 2 * 3600 * 1000) {
+      return res.json({ ok: true }); // resposta neutra: não revela nada
+    }
+    const student_name = String(meta.name || "Estudante").slice(0, 120);
+    const student_email = String(u.email || "").toLowerCase();
+    const parent_email = String(meta.parent_email).toLowerCase().trim();
+    const birthdate = String(meta.birthdate || "").slice(0, 20);
     let token: string;
     try { token = signParentToken(student_id); } catch {
       return res.status(500).json({ error: "Serviço de responsável indisponível." });
@@ -2212,6 +2343,9 @@ app.post("/api/send-parental-notice",
   </table>
 </body></html>`;
     const sent = await sendEmail(parent_email, "Autorização para cadastro de menor — ApexEnem", html);
+    if (sent) {
+      await supabaseAdmin.auth.admin.updateUserById(student_id, { user_metadata: { ...meta, parent_notice_sent_at: new Date().toISOString() } }).catch(() => null);
+    }
     if (!sent) console.log(`[parental-notice simulated] ${parent_email}: ${link}`);
     return res.json({ ok: true });
   }

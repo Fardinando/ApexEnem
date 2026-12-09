@@ -27,6 +27,7 @@ import ContactPage from './components/ContactPage';
 import RepertoiresView, { RepertoireSearch } from './components/RepertoiresView';
 import PlansPage from './components/PlansPage';
 import { setWalletAuthToken } from './lib/coins';
+import { setApiAuthToken } from './lib/authFetch';
 
 const DashboardView = lazy(() => import('./components/DashboardView'));
 const RedacaoView = lazy(() => import('./components/RedacaoView'));
@@ -136,8 +137,10 @@ export default function App() {
   // Mantém a carteira de moedas sincronizada com o servidor (persistente por conta).
   useEffect(() => {
     if (session?.user && session?.access_token) {
+      setApiAuthToken(session.access_token);
       setWalletAuthToken(session.access_token);
     } else {
+      setApiAuthToken(null);
       setWalletAuthToken(null);
     }
   }, [session?.user?.id, session?.access_token]);

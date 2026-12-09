@@ -60,19 +60,14 @@ const listeners = new Set<(w: WalletState) => void>();
 // apenas um cache offline (e a fonte para visitantes não autenticados).
 let authToken: string | null = null;
 let remoteEnabled = false;
-let syncTimer: ReturnType<typeof setTimeout> | null = null;
-let syncInFlight = false;
-let syncQueued = false;
 
 /** Define (ou limpa) o token de autenticação e hidrata a carteira do servidor. */
 export function setWalletAuthToken(token: string | null) {
   authToken = token || null;
   remoteEnabled = !!authToken;
   if (!authToken) {
-    if (syncTimer) {
-      clearTimeout(syncTimer);
-      syncTimer = null;
-    }
+    refreshTimers.forEach(clearTimeout);
+    refreshTimers = [];
     return;
   }
   void loadFromServer();
@@ -115,45 +110,24 @@ async function loadFromServer() {
   }
 }
 
-async function pushToServer() {
-  const token = authToken;
-  if (!token || !remoteEnabled) return;
-  if (syncInFlight) {
-    syncQueued = true;
-    return;
-  }
-  syncInFlight = true;
-  try {
-    const res = await fetch('/api/wallet', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify(state),
-    });
-    if (res.ok) {
-      const data = await res.json().catch(() => null);
-      if (data?.wallet) hydrateWallet(data.wallet);
-    }
-  } catch {
-    /* offline: o próximo persist reenvia */
-  } finally {
-    syncInFlight = false;
-    if (syncQueued) {
-      syncQueued = false;
-      void pushToServer();
-    }
-  }
+// O servidor é quem cobra (reserva ao pedir a IA, liquida quando o resultado
+// chega, devolve se falhar). Aqui o débito local é só otimista, para a tela
+// responder na hora; logo depois o saldo real é recarregado do servidor.
+let refreshTimers: ReturnType<typeof setTimeout>[] = [];
+function scheduleServerRefresh() {
+  refreshTimers.forEach(clearTimeout);
+  refreshTimers = [1500, 8000, 30000, 90000, 180000].map((ms) => setTimeout(() => void loadFromServer(), ms));
+}
+
+/** Recarrega o saldo real do servidor (ex.: após uma tarefa de IA terminar). */
+export function refreshWallet() {
+  void loadFromServer();
 }
 
 function persist() {
   cacheOnly();
   listeners.forEach((l) => l(state));
-  if (remoteEnabled) {
-    if (syncTimer) clearTimeout(syncTimer);
-    syncTimer = setTimeout(() => {
-      syncTimer = null;
-      void pushToServer();
-    }, 600);
-  }
+  if (remoteEnabled) scheduleServerRefresh();
 }
 
 function pushHistory(delta: number, reason: string) {
@@ -198,7 +172,7 @@ export function setPlan(plan: PlanId, opts: { grantMonthly?: boolean } = {}) {
 }
 
 /**
- * Aplica as regras de recarga: plano Free reseta para 10 moedas no início de
+ * Aplica as regras de recarga: plano Free reseta para 15 moedas no início de
  * cada semana; planos pagos recebem a cota mensal quando vira o mês.
  */
 export function ensureAllowances() {
@@ -251,8 +225,22 @@ export function chargeFeature(feature: CoinFeature, reason?: string): boolean {
   return true;
 }
 
-/** Registra um anúncio recompensado assistido e credita as moedas (sem limite). */
-export function grantRewarded(reason = 'Anúncio recompensado'): { ok: boolean; coins: number } {
+/**
+ * Anúncio recompensado: logado, o crédito é feito pelo servidor (com teto
+ * diário). Visitante só ganha no cache local.
+ */
+export async function grantRewarded(reason = 'Anúncio recompensado'): Promise<{ ok: boolean; coins: number; error?: string }> {
+  if (authToken) {
+    try {
+      const res = await fetch('/api/wallet/reward', { method: 'POST', headers: { Authorization: `Bearer ${authToken}` } });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) return { ok: false, coins: 0, error: data?.error || 'Não foi possível creditar as moedas agora.' };
+      if (data?.wallet) hydrateWallet(data.wallet);
+      return { ok: true, coins: REWARDED_COINS };
+    } catch {
+      return { ok: false, coins: 0, error: 'Sem conexão. Tente de novo.' };
+    }
+  }
   state.coins += REWARDED_COINS;
   pushHistory(REWARDED_COINS, reason);
   persist();

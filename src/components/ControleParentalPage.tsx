@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Shield, Mail, Lock, AlertTriangle, Clock, FileText, Target, Loader2, LogOut, Eye, EyeOff, Users } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import Logo from './Logo';
+import Logo from './Logo';
+import { ageFromIsoDate } from '../lib/age';
 import MarmitaCodeCredit from './MarmitaCodeCredit';
 
 interface Dashboard {
@@ -25,15 +26,7 @@ interface Dashboard {
   simulados: { area: string; total: number; correct: number; created_at: string }[];
 }
 
-function ageFrom(iso?: string): number | null {
-  if (!iso) return null;
-  const d = new Date(iso); if (isNaN(d.getTime())) return null;
-  const now = new Date();
-  let a = now.getFullYear() - d.getFullYear();
-  const m = now.getMonth() - d.getMonth();
-  if (m < 0 || (m === 0 && now.getDate() < d.getDate())) a--;
-  return a;
-}
+const ageFrom = (iso?: string): number | null => ageFromIsoDate(iso);
 
 export default function ControleParentalPage() {
   // Extrai o student_id da URL: /controleparental/<uuid>

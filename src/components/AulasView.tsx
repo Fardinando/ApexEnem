@@ -71,12 +71,13 @@ async function fetchLesson(area: Area, opts: { weakTopics?: string[]; wrongAnswe
     const data = await r.json();
     if (data?.pending && data?.cura) {
       // polling simples
-      const deadline = Date.now() + 90000;
+      const deadline = Date.now() + 180000;
       while (Date.now() < deadline) {
         await new Promise((res) => setTimeout(res, 2500));
         const s = await fetch(`/api/ai-task/${encodeURIComponent(data.cura)}`).catch(() => null);
         if (!s || !s.ok) continue;
         const sd = await s.json().catch(() => null);
+        if (sd?.status === 'error') return null;
         if (sd?.status === 'done' && sd?.result) {
           try {
             const cleaned = String(sd.result).replace(/```json/g, '').replace(/```/g, '').trim();

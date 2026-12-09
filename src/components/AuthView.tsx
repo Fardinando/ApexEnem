@@ -4,7 +4,8 @@ import { Mail, Lock, Eye, EyeOff, ArrowRight, User, MapPin, Globe, CheckCircle, 
 import Logo from './Logo';
 import MarmitaCodeCredit from './MarmitaCodeCredit';
 import type { RegionBR } from '../types';
-import { REGIONS as BRAZIL_REGIONS, STATES, getCitiesByState, getStatesByRegion } from '../data/brazil-locations';
+import { ageFromIsoDate } from '../lib/age';
+import { STATES } from '../data/brazil-locations';
 
 const ALLOWED_EMAILS_RAW = import.meta.env.VITE_ALLOWED_EMAILS || '';
 const ALLOWED_LIST = ALLOWED_EMAILS_RAW.split(',').map((e: string) => e.trim().toLowerCase()).filter(Boolean);
@@ -29,7 +30,6 @@ export default function AuthView({ onSuccess, defaultTab, onBack }: AuthViewProp
   const [email, setEmail] = useState('');
   const [emailConfirm, setEmailConfirm] = useState('');
   const [password, setPassword] = useState('');
-  const [passwordConfirm, setPasswordConfirm] = useState('');
   const [name, setName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -39,7 +39,7 @@ export default function AuthView({ onSuccess, defaultTab, onBack }: AuthViewProp
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [optInMarketing, setOptInMarketing] = useState(false);
 
-  const [region, setRegion] = useState<RegionBR>('Sudeste');
+  const region: RegionBR = 'Sudeste';
   const [state, setState] = useState('');
   const [city, setCity] = useState('');
   // Lei Felca / ECA Digital (Lei 15.211/2025) + LGPD Art. 14:
@@ -52,8 +52,10 @@ export default function AuthView({ onSuccess, defaultTab, onBack }: AuthViewProp
   const [betaRequestSent, setBetaRequestSent] = useState(false);
   const [betaRequestLoading, setBetaRequestLoading] = useState(false);
 
-  const states = getStatesByRegion(region);
+  // A região é deduzida do estado (um campo a menos no cadastro).
+  const states = [...STATES].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   const selectedStateObj = states.find(s => s.name === state);
+  const derivedRegion: RegionBR = (selectedStateObj?.region as RegionBR) || region;
   const cities = selectedStateObj ? selectedStateObj.cities : [];
   const [hcaptchaReady, setHcaptchaReady] = useState(false);
 
@@ -178,16 +180,7 @@ export default function AuthView({ onSuccess, defaultTab, onBack }: AuthViewProp
     onSuccess();
   };
 
-  const computeAge = (iso: string): number | null => {
-    if (!iso) return null;
-    const d = new Date(iso);
-    if (isNaN(d.getTime())) return null;
-    const now = new Date();
-    let age = now.getFullYear() - d.getFullYear();
-    const m = now.getMonth() - d.getMonth();
-    if (m < 0 || (m === 0 && now.getDate() < d.getDate())) age--;
-    return age;
-  };
+  const computeAge = (iso: string): number | null => ageFromIsoDate(iso);
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -198,10 +191,6 @@ export default function AuthView({ onSuccess, defaultTab, onBack }: AuthViewProp
     }
     if (email.toLowerCase().trim() !== emailConfirm.toLowerCase().trim()) {
       setErrorMessage('Os dois e-mails informados não coincidem. Confira com atenção — o link de confirmação será enviado pro endereço digitado.');
-      return;
-    }
-    if (password !== passwordConfirm) {
-      setErrorMessage('As duas senhas informadas não coincidem.');
       return;
     }
     if (password.length < 8) {
@@ -264,7 +253,7 @@ export default function AuthView({ onSuccess, defaultTab, onBack }: AuthViewProp
       options: {
         data: {
           name,
-          region,
+          region: derivedRegion,
           state,
           city,
           birthdate,
@@ -388,12 +377,12 @@ export default function AuthView({ onSuccess, defaultTab, onBack }: AuthViewProp
               <h1 className="font-display text-4xl lg:text-5xl font-extrabold tracking-tight leading-tight space-y-4 mb-6 text-white">
                 Alcance seu ápice no ENEM <br /><span className="text-[#dad7ff] bg-white/10 px-3 py-1 rounded-lg backdrop-blur-sm shadow-inner">com ApexEnem</span>
               </h1>
-              <p className="text-white/80 text-lg leading-relaxed mb-10 font-light">Plataforma inteligente com correção de redações por 10 IAs e simulados personalizados.</p>
+              <p className="text-white/80 text-lg leading-relaxed mb-10 font-light">Plataforma inteligente com correção de redações por IA e simulados personalizados.</p>
               <div className="grid grid-cols-2 gap-4">
                 <div className="p-4 rounded-xl bg-white/10 border border-white/10 backdrop-blur-md">
                   <span className="block text-xl mb-1">✨</span>
                   <p className="font-medium text-xs uppercase tracking-wider text-white">Correção Instantânea</p>
-                  <p className="text-xs text-white/70 mt-1">Análise por 10 IAs diferentes.</p>
+                  <p className="text-xs text-white/70 mt-1">Análise por IA seguindo a Cartilha 2025.</p>
                 </div>
                 <div className="p-4 rounded-xl bg-white/10 border border-white/10 backdrop-blur-md">
                   <span className="block text-xl mb-1">📈</span>
@@ -478,15 +467,9 @@ export default function AuthView({ onSuccess, defaultTab, onBack }: AuthViewProp
                       )}
                       <div className="p-3 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 rounded-xl text-[10px] text-amber-700 dark:text-amber-400 leading-relaxed flex items-start gap-2">
                         <MapPin className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-                        <span>Os campos de região, estado e cidade abaixo são <strong>apenas para métricas internas</strong> da plataforma — ajudam a entender a distribuição geográfica dos estudantes.</span>
+                        <span>Os campos de estado e cidade abaixo são <strong>apenas para métricas internas</strong> da plataforma — ajudam a entender a distribuição geográfica dos estudantes.</span>
                       </div>
-                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="space-y-1.5">
-                          <label className="text-xs font-semibold text-slate-700 dark:text-slate-200">Região</label>
-                          <select value={region} onChange={(e) => { setRegion(e.target.value as RegionBR); setState(''); setCity(''); }} className="w-full px-3 py-2.5 bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 text-slate-800 dark:text-white cursor-pointer">
-                            {BRAZIL_REGIONS.map((r) => <option key={r} value={r}>{r}</option>)}
-                          </select>
-                        </div>
+                       <div className="grid grid-cols-1 gap-3">
                         <div className="space-y-1.5">
                           <label className="text-xs font-semibold text-slate-700 dark:text-slate-200">Estado</label>
                           <select value={state} onChange={(e) => { setState(e.target.value); setCity(''); }} className="w-full px-3 py-2.5 bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 text-slate-800 dark:text-white cursor-pointer">
@@ -509,47 +492,6 @@ export default function AuthView({ onSuccess, defaultTab, onBack }: AuthViewProp
                             {cities.map((c) => <option key={c} value={c}>{c}</option>)}
                           </select>
                         </div>
-                      </div>
-                      <div className="flex items-start gap-2.5 p-3 bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 rounded-xl">
-                        <input
-                          id="accept-terms"
-                          type="checkbox"
-                          checked={acceptedTerms}
-                          onChange={(e) => setAcceptedTerms(e.target.checked)}
-                          className="mt-0.5 w-4 h-4 accent-blue-600 cursor-pointer shrink-0"
-                        />
-                        <label htmlFor="accept-terms" className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed cursor-pointer">
-                          Li e aceito os{' '}
-                          <a
-                            href="/termos"
-                            className="text-blue-600 dark:text-blue-400 font-semibold hover:underline"
-                            onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/termos'); window.dispatchEvent(new PopStateEvent('popstate')); }}
-                          >
-                            Termos de Uso
-                          </a>{' '}
-                          e a{' '}
-                          <a
-                            href="/privacidade"
-                            className="text-blue-600 dark:text-blue-400 font-semibold hover:underline"
-                            onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/privacidade'); window.dispatchEvent(new PopStateEvent('popstate')); }}
-                          >
-                            Política de Privacidade
-                          </a>{' '}
-                          do ApexEnem.
-                        </label>
-                      </div>
-                      {/* LGPD Art. 8º §4º: consentimento de marketing separado, opcional e desmarcado */}
-                      <div className="flex items-start gap-2.5 p-3 bg-slate-50/50 dark:bg-[#0f172a]/60 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
-                        <input
-                          id="opt-in-marketing"
-                          type="checkbox"
-                          checked={optInMarketing}
-                          onChange={(e) => setOptInMarketing(e.target.checked)}
-                          className="mt-0.5 w-4 h-4 accent-blue-600 cursor-pointer shrink-0"
-                        />
-                        <label htmlFor="opt-in-marketing" className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed cursor-pointer">
-                          <span className="text-slate-600 dark:text-slate-300 font-medium">Opcional:</span> quero receber dicas de estudo, novidades da plataforma e materiais gratuitos por e-mail. Posso cancelar a qualquer momento pelo link em todo e-mail.
-                        </label>
                       </div>
                     </>
                   )}
@@ -620,21 +562,49 @@ export default function AuthView({ onSuccess, defaultTab, onBack }: AuthViewProp
                   </div>
 
                   {!isLoginTab && (
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-slate-700 dark:text-slate-200" htmlFor="password-confirm">Confirme a senha</label>
-                      <div className="relative">
-                        <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none text-slate-400"><Lock className="h-4.5 w-4.5" /></span>
-                        <input
-                          id="password-confirm"
-                          type={showPassword ? 'text' : 'password'}
-                          autoComplete="new-password"
-                          className={`w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-[#0f172a] border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition text-slate-800 dark:text-white ${passwordConfirm && passwordConfirm !== password ? 'border-red-400 focus:border-red-500' : 'border-slate-200 dark:border-slate-800 focus:border-blue-500'}`}
-                          placeholder="Digite a mesma senha de novo"
-                          value={passwordConfirm}
-                          onChange={(e) => setPasswordConfirm(e.target.value)}
-                        />
-                      </div>
-                    </div>
+                    <>
+                        <div className="flex items-start gap-2.5 p-3 bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 rounded-xl">
+                          <input
+                            id="accept-terms"
+                            type="checkbox"
+                            checked={acceptedTerms}
+                            onChange={(e) => setAcceptedTerms(e.target.checked)}
+                            className="mt-0.5 w-4 h-4 accent-blue-600 cursor-pointer shrink-0"
+                          />
+                          <label htmlFor="accept-terms" className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed cursor-pointer">
+                            Li e aceito os{' '}
+                            <a
+                              href="/termos"
+                              className="text-blue-600 dark:text-blue-400 font-semibold hover:underline"
+                              onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/termos'); window.dispatchEvent(new PopStateEvent('popstate')); }}
+                            >
+                              Termos de Uso
+                            </a>{' '}
+                            e a{' '}
+                            <a
+                              href="/privacidade"
+                              className="text-blue-600 dark:text-blue-400 font-semibold hover:underline"
+                              onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/privacidade'); window.dispatchEvent(new PopStateEvent('popstate')); }}
+                            >
+                              Política de Privacidade
+                            </a>{' '}
+                            do ApexEnem.
+                          </label>
+                        </div>
+                        {/* LGPD Art. 8º §4º: consentimento de marketing separado, opcional e desmarcado */}
+                        <div className="flex items-start gap-2.5 p-3 bg-slate-50/50 dark:bg-[#0f172a]/60 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
+                          <input
+                            id="opt-in-marketing"
+                            type="checkbox"
+                            checked={optInMarketing}
+                            onChange={(e) => setOptInMarketing(e.target.checked)}
+                            className="mt-0.5 w-4 h-4 accent-blue-600 cursor-pointer shrink-0"
+                          />
+                          <label htmlFor="opt-in-marketing" className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed cursor-pointer">
+                            <span className="text-slate-600 dark:text-slate-300 font-medium">Opcional:</span> quero receber dicas de estudo, novidades da plataforma e materiais gratuitos por e-mail. Posso cancelar a qualquer momento pelo link em todo e-mail.
+                          </label>
+                        </div>
+                    </>
                   )}
 
                   {HCAPTCHA_SITE_KEY && (

@@ -767,7 +767,7 @@ export default function DashboardView({
             <div className="py-10 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl">
               <FileText className="h-8 w-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
               <p className="text-xs font-bold text-slate-500">Nenhuma redação enviada ainda</p>
-              <p className="text-[10px] text-slate-400 mt-1">Envie sua primeira redação para receber notas de 10 IAs</p>
+              <p className="text-[10px] text-slate-400 mt-1">Envie sua primeira redação para receber a nota estimada pela IA</p>
             </div>
           ) : (
             <div className="space-y-3">

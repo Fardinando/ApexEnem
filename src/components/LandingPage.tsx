@@ -502,7 +502,7 @@ export default function LandingPage({ onStart, onSignup }: { onStart: () => void
           </motion.h1>
 
           <motion.p initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.2 }} className="text-lg md:text-xl text-slate-500 dark:text-slate-400 max-w-2xl mx-auto mb-10 leading-relaxed">
-            Correção de redação por 10 IAs, simulados com cálculo TRI oficial e um plano que corrige sua rota a cada questão. <strong className="text-slate-700 dark:text-slate-200">Sem mensalidade, sem cartão.</strong>
+            Correção de redação por IA, simulados com cálculo TRI oficial e um plano que corrige sua rota a cada questão. <strong className="text-slate-700 dark:text-slate-200">Sem mensalidade, sem cartão.</strong>
           </motion.p>
 
           <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.3 }} className="flex flex-col items-center justify-center gap-3">
@@ -535,7 +535,7 @@ export default function LandingPage({ onStart, onSignup }: { onStart: () => void
 
           <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.5 }} className="mt-16 grid grid-cols-2 md:grid-cols-4 gap-6 max-w-3xl mx-auto">
             {[
-              { icon: Brain, label: '10 IAs na Correção', desc: 'Redações analisadas por múltiplos modelos' },
+              { icon: Brain, label: 'IA na Correção', desc: 'Várias IAs de reserva: se uma cai, outra assume' },
               { icon: PenLine, label: 'Questões Inéditas', desc: 'Geradas no estilo ENEM por IA' },
               { icon: BarChart3, label: 'Simulados Reais', desc: 'Questões do ENEM autênticas' },
               { icon: Shield, label: '100% Gratuito', desc: 'Sem taxa, sem assinatura, sem limites' },
@@ -643,7 +643,7 @@ export default function LandingPage({ onStart, onSignup }: { onStart: () => void
                     <h3 className="text-2xl md:text-3xl font-extrabold tracking-tight mb-3 leading-tight">{f.title}</h3>
                     <p className="text-sm md:text-base text-white/85 leading-relaxed max-w-md">{f.desc}</p>
                     <div className="mt-6 flex flex-wrap gap-2">
-                      {['10 IAs independentes', '5 competências', '0 a 1000', 'Cartilha 2025'].map((t) => (
+                      {['IA com reserva automática', '5 competências', '0 a 1000', 'Cartilha 2025'].map((t) => (
                         <span key={t} className="px-2.5 py-1 text-[10px] font-semibold bg-white/10 backdrop-blur rounded-full text-white/90">{t}</span>
                       ))}
                     </div>
@@ -1020,7 +1020,7 @@ export default function LandingPage({ onStart, onSignup }: { onStart: () => void
               A correção por IA é confiável? <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
             </summary>
             <p className="mt-3 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-              Cada redação passa por 10 IAs independentes seguindo a Cartilha do Participante do ENEM 2025 — as cinco competências são avaliadas separadamente, com as mesmas regras de nulidade e os mesmos cortes (0, 40, 80, 120, 160, 200). Não substitui um professor humano experiente, mas devolve feedback em segundos, 24/7, e os padrões de erro ao longo das redações viram recomendação de estudo no seu painel.
+              Cada redação é corrigida por IA seguindo a Cartilha do Participante do ENEM 2025 — as cinco competências são avaliadas separadamente, com as mesmas regras de nulidade e os mesmos cortes (0, 40, 80, 120, 160, 200). Não substitui um professor humano experiente, mas devolve feedback em segundos, 24/7, e os padrões de erro ao longo das redações viram recomendação de estudo no seu painel.
             </p>
           </details>
         </div>

@@ -127,7 +127,7 @@ export default function RedacaoView({ onAddCorrection, essayCorrections }: Redac
 
     // Dynamic encouraging prompts to cycle through
     const steps = [
-      'Ativando 10 IAs corretoras em paralelo...',
+      'Enviando sua redação para a IA corretora...',
       'Consultando LLaMA 3.3, DeepSeek R1, Qwen 2.5...',
       'Consultando Gemma 3, Mistral Small, DeepSeek Chat...',
       'Consultando Phi 3.5, Command R7B, Gemma 2, Nemotron...',
@@ -171,7 +171,7 @@ export default function RedacaoView({ onAddCorrection, essayCorrections }: Redac
       if (correctionResult.pending && correctionResult.cura) {
         const curaId = correctionResult.cura;
         let attempts = 0;
-        const maxAttempts = 60; // 2.5s * 60 = 150s max
+        const maxAttempts = 96; // 2.5s * 96 = 240s (fila do servidor de IA em horário de pico)
         while (attempts < maxAttempts) {
           await new Promise(r => setTimeout(r, 2500));
           attempts++;
@@ -320,7 +320,7 @@ export default function RedacaoView({ onAddCorrection, essayCorrections }: Redac
               <span className="p-1 bg-blue-600 text-white rounded-lg"><FileText className="h-4 w-4" /></span>
               Nova Submissão
               <span className="ml-auto text-[9px] font-mono bg-indigo-50 text-indigo-600 dark:bg-indigo-950/30 dark:text-indigo-400 px-2 py-0.5 rounded-full border border-indigo-100 dark:border-indigo-900/30">
-                10 IAs
+                IA
               </span>
             </h3>
 
@@ -518,7 +518,7 @@ export default function RedacaoView({ onAddCorrection, essayCorrections }: Redac
 
               <div className="space-y-2">
                 <h4 className="font-display font-extrabold text-slate-800 dark:text-slate-100 text-sm md:text-base animate-pulse">
-                  Consultando 10 IAs em paralelo...
+                  A IA está corrigindo sua redação...
                 </h4>
                 <p className="text-xs text-slate-400 max-w-xs mx-auto leading-relaxed">
                   Isso pode demorar de 8 a 20 segundos. Dez modelos de IA estão analisando seu texto simultaneamente.

@@ -59,26 +59,36 @@ const openRouterKeys = [
   process.env.OPENROUTER_API_KEY_V10,
 ].filter(Boolean);
 
-let groqIdx = 0;
-let orIdx = 0;
-function nextGroqKey() {
-  if (groqKeys.length === 0) return null;
-  const k = groqKeys[groqIdx % groqKeys.length];
-  groqIdx++;
-  return k;
+// ─── Rotação de chaves com "geladeira" ───────────────────────────────────────
+// Cada chave gratuita tem limite por minuto/dia. Em vez de martelar sempre as
+// mesmas duas chaves, giramos por todas e tiramos de circulação por um tempo
+// a chave que respondeu 429/413 (cooldown), respeitando o Retry-After.
+const cooldownUntil = new Map(); // id -> timestamp
+const rr = { groq: 0, or: 0 };
+function isCool(id) { return (cooldownUntil.get(id) || 0) <= Date.now(); }
+function coolDown(id, ms) {
+  const until = Date.now() + ms;
+  if ((cooldownUntil.get(id) || 0) < until) cooldownUntil.set(id, until);
 }
-function nextOrKey() {
-  if (openRouterKeys.length === 0) return null;
-  const k = openRouterKeys[orIdx % openRouterKeys.length];
-  orIdx++;
-  return k;
+/** Lista de chaves começando do ponteiro round-robin, só as disponíveis. */
+function rotated(list, kind) {
+  if (list.length === 0) return [];
+  const start = rr[kind]++ % list.length;
+  const out = [];
+  for (let i = 0; i < list.length; i++) out.push(list[(start + i) % list.length]);
+  return out;
 }
 
 // ─── Job Queue ───────────────────────────────────────────────────────────────
+// Pedidos acima da capacidade ESPERAM na fila (status "processing" com
+// queuePosition) em vez de serem recusados com 429.
 const jobs = new Map();
-const MAX_JOBS = 250;
-const MAX_ACTIVE = 6;
-const JOB_TIMEOUT_MS = 240000;       // 4 min per job
+const waiting = [];                   // fila FIFO de { cura, opts }
+const MAX_JOBS = 600;                 // fila + em processamento + concluídos recentes
+const MAX_WAITING = 400;
+const MAX_ACTIVE = Number(process.env.MAX_ACTIVE_JOBS || 10);
+const JOB_TIMEOUT_MS = 240000;        // 4 min por job (a partir do início do processamento)
+const QUEUE_TIMEOUT_MS = 300000;      // 5 min esperando na fila => erro
 const STALE_PROCESSING_MS = 420000;   // 7 min => mark stale
 let activeJobs = 0;
 
@@ -97,7 +107,14 @@ setInterval(() => {
         jobs.delete(cura);
       }
     } else if (job.status === "processing") {
-      if (job.startedAt && now - job.startedAt > STALE_PROCESSING_MS) {
+      if (!job.startedAt && now - job.createdAt > QUEUE_TIMEOUT_MS) {
+        job.status = "error";
+        job.error = "Servidor de IA muito ocupado. Tente novamente em alguns minutos.";
+        job.completedAt = now;
+        const i = waiting.findIndex((w) => w.cura === cura);
+        if (i !== -1) waiting.splice(i, 1);
+        console.log(`[${cura}] expired in queue`);
+      } else if (job.startedAt && now - job.startedAt > STALE_PROCESSING_MS) {
         job.status = "error";
         job.error = "Tempo de processamento excedido";
         job.completedAt = now;
@@ -248,86 +265,147 @@ const GROQ_MODEL = process.env.GROQ_MODEL || "qwen/qwen3.8-27b";
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 
 // ─── Provider Callers ────────────────────────────────────────────────────────
+// Erros carregam .status e .retryAfterMs para a rotação decidir o cooldown.
+
+const estTokens = (s) => Math.ceil(String(s || "").length / 3.5);
+// Limite de tokens por minuto do plano gratuito da Groq (por chave). A Groq
+// recusa (413/429) pedidos cujo prompt + max_tokens passem disso.
+const GROQ_TPM = Number(process.env.GROQ_TPM || 8000);
+
+function providerError(name, r, bodyText) {
+  const err = new Error(`${name} ${r.status}${bodyText ? " " + bodyText.slice(0, 80) : ""}`);
+  err.status = r.status;
+  const ra = Number(r.headers.get("retry-after"));
+  if (Number.isFinite(ra) && ra > 0) err.retryAfterMs = ra * 1000;
+  return err;
+}
+
+async function fetchWithTimeout(url, init, timeoutMs, name) {
+  try {
+    return await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs || 60000) });
+  } catch (e) {
+    const err = new Error(`${name} timeout/rede: ${e?.message || e}`);
+    err.status = 0;
+    throw err;
+  }
+}
 
 async function callGroq(sysMsg, userPrompt, key, maxTokens, temperature, timeoutMs) {
   if (!key) throw new Error("no groq key");
-  const timer = new Promise((_, reject) => setTimeout(() => reject(new Error("groq timeout")), timeoutMs || 60000));
-  const fetchPromise = (async () => {
-    const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      body: JSON.stringify({
-        model: GROQ_MODEL,
-        messages: [
-          { role: "system", content: sysMsg },
-          { role: "user", content: userPrompt },
-        ],
-        max_tokens: maxTokens || 8192,
-        temperature: temperature || 0.85,
-        reasoning_effort: "none",
-        include_reasoning: false,
-      }),
-    });
-    if (!r.ok) throw new Error(`groq ${r.status}`);
-    const d = await r.json();
-    const raw = d.choices?.[0]?.message?.content;
-    if (!raw) throw new Error("empty response from groq");
-    return raw;
-  })();
-  return Promise.race([fetchPromise, timer]);
+  const promptTokens = estTokens(sysMsg) + estTokens(userPrompt);
+  const budget = GROQ_TPM - promptTokens - 300;
+  if (budget < 600) {
+    const err = new Error("groq prompt grande demais para o plano gratuito");
+    err.status = 413; err.skipProvider = true;
+    throw err;
+  }
+  const r = await fetchWithTimeout("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+    body: JSON.stringify({
+      model: GROQ_MODEL,
+      messages: [
+        { role: "system", content: sysMsg },
+        { role: "user", content: userPrompt },
+      ],
+      max_tokens: Math.min(maxTokens || 8192, budget),
+      temperature: temperature ?? 0.85,
+      reasoning_effort: "none",
+      include_reasoning: false,
+    }),
+  }, timeoutMs, "groq");
+  if (!r.ok) throw providerError("groq", r, await r.text().catch(() => ""));
+  const d = await r.json();
+  const raw = d.choices?.[0]?.message?.content;
+  if (!raw) throw new Error("empty response from groq");
+  return raw;
 }
 
 async function callGemini(sysMsg, userPrompt, maxTokens, temperature, timeoutMs) {
   if (!googleApiKey) throw new Error("GOOGLE_API_KEY not set");
-  const timer = new Promise((_, reject) => setTimeout(() => reject(new Error("gemini timeout")), timeoutMs || 60000));
-  const fetchPromise = (async () => {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${googleApiKey}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-        systemInstruction: { parts: [{ text: sysMsg }] },
-        generationConfig: { temperature: temperature || 0.85, maxOutputTokens: maxTokens || 8192 },
-      }),
-    });
-    if (!r.ok) throw new Error(`gemini ${r.status}`);
-    const d = await r.json();
-    const raw = d?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!raw) throw new Error("empty response from gemini");
-    return raw;
-  })();
-  return Promise.race([fetchPromise, timer]);
+  const r = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": googleApiKey },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+      systemInstruction: { parts: [{ text: sysMsg }] },
+      generationConfig: { temperature: temperature ?? 0.85, maxOutputTokens: maxTokens || 8192 },
+    }),
+  }, timeoutMs, "gemini");
+  if (!r.ok) throw providerError("gemini", r, await r.text().catch(() => ""));
+  const d = await r.json();
+  const raw = d?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!raw) throw new Error("empty response from gemini");
+  return raw;
 }
 
 async function callOpenRouter(sysMsg, userPrompt, key, model, maxTokens, temperature, timeoutMs) {
   if (!key) throw new Error("no openrouter key");
-  const timer = new Promise((_, reject) => setTimeout(() => reject(new Error("openrouter timeout")), timeoutMs || 60000));
-  const fetchPromise = (async () => {
-    const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${key}`,
-        "HTTP-Referer": "https://apexenem.com.br",
-        "X-Title": "ApexAI",
-      },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: "system", content: sysMsg },
-          { role: "user", content: userPrompt },
-        ],
-        max_tokens: maxTokens || 8192,
-        temperature: temperature || 0.85,
-      }),
-    });
-    if (!r.ok) throw new Error(`openrouter ${r.status}`);
-    const d = await r.json();
-    const raw = d.choices?.[0]?.message?.content;
-    if (!raw) throw new Error("empty response from openrouter");
-    return raw;
-  })();
-  return Promise.race([fetchPromise, timer]);
+  const r = await fetchWithTimeout("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${key}`,
+      "HTTP-Referer": "https://apexenem.com.br",
+      "X-Title": "ApexAI",
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: "system", content: sysMsg },
+        { role: "user", content: userPrompt },
+      ],
+      max_tokens: maxTokens || 8192,
+      temperature: temperature ?? 0.85,
+    }),
+  }, timeoutMs, "openrouter");
+  if (!r.ok) throw providerError("openrouter", r, await r.text().catch(() => ""));
+  const d = await r.json();
+  const raw = d.choices?.[0]?.message?.content;
+  if (!raw) throw new Error("empty response from openrouter");
+  return raw;
+}
+
+/**
+ * Monta a lista de tentativas (uma IA por vez), na ordem:
+ *   1. todas as chaves Groq disponíveis, em rodízio (mais rápidas)
+ *   2. Gemini
+ *   3. OpenRouter: cada chave em rodízio × modelos gratuitos
+ * Chaves "na geladeira" (cooldown) ficam fora da rodada.
+ */
+function buildAttempts(sysMsg, prompt, mt, temp) {
+  const list = [];
+  for (const k of rotated(groqKeys, "groq")) {
+    const id = `groq:${k.slice(-6)}`;
+    list.push({ id, name: `groq-${k.slice(-4)}`, fn: () => callGroq(sysMsg, prompt, k, mt, temp, 45000) });
+  }
+  if (googleApiKey) list.push({ id: "gemini", name: "gemini", fn: () => callGemini(sysMsg, prompt, mt, temp, 60000) });
+  const orKeys = rotated(openRouterKeys, "or");
+  for (const k of orKeys) {
+    for (const m of OR_MODELS) {
+      const id = `or:${k.slice(-6)}`;
+      list.push({ id, modelId: `${id}:${m}`, name: `or-${m.slice(0, 18)}-${k.slice(-4)}`, fn: () => callOpenRouter(sysMsg, prompt, k, m, mt, temp, 60000) });
+    }
+  }
+  return list;
+}
+
+/** Decide quanto tempo a chave (ou o modelo) fica fora depois de um erro. */
+function penalize(a, err) {
+  const st = err?.status;
+  if (st === 429) {
+    // Limite diário costuma vir com Retry-After longo; minuto, curto.
+    const ms = err.retryAfterMs || (/day|daily|per-day|RPD/i.test(err.message) ? 30 * 60000 : 60000);
+    coolDown(a.id, Math.min(ms, 6 * 3600000));
+  } else if (st === 401 || st === 403) {
+    coolDown(a.id, 30 * 60000); // chave inválida/bloqueada
+  } else if (st === 413 && !err.skipProvider) {
+    coolDown(a.id, 60000);
+  } else if (st === 404 && a.modelId) {
+    coolDown(a.modelId, 6 * 3600000); // modelo saiu do ar
+  } else if (st >= 500 || st === 0) {
+    coolDown(a.modelId || a.id, 15000);
+  }
 }
 
 // ─── Verificação de repertórios (2ª passada) ─────────────────────────────────
@@ -353,22 +431,19 @@ ${originalText}
 
 Responda apenas o JSON corrigido.`;
 
-  const attempts = [];
-  for (const k of groqKeys.slice(0, 3)) attempts.push((v) => callGroq(sysMsg, v, k, 4096, 0.2, 60000));
-  if (googleApiKey) attempts.push((v) => callGemini(sysMsg, v, 4096, 0.2, 60000));
-  if (openRouterKeys.length > 0) attempts.push((v) => callOpenRouter(sysMsg, v, openRouterKeys[0], OR_MODELS[0], 4096, 0.2, 60000));
-
-  for (const fn of attempts) {
+  const attempts = buildAttempts(sysMsg, userPrompt, 4096, 0.2).slice(0, 4);
+  for (const a of attempts) {
+    if (!isCool(a.id) || (a.modelId && !isCool(a.modelId))) continue;
     try {
-      const raw = await fn(userPrompt);
+      const raw = await a.fn();
       const parsed = extractJson(raw);
       if (parsed && Array.isArray(parsed.categories) && parsed.categories.length > 0) {
-        const cleaned = JSON.stringify(parsed);
-        console.log(`[verify] ${sourceName}: revisão aplicada`);
-        return cleaned;
+        console.log(`[verify] ${sourceName}: revisão aplicada via ${a.name}`);
+        return JSON.stringify(parsed);
       }
     } catch (err) {
-      console.log(`[verify] ${sourceName} revisão falhou: ${err.message?.slice(0, 60)}`);
+      penalize(a, err);
+      console.log(`[verify] ${sourceName} revisão falhou (${a.name}): ${err.message?.slice(0, 60)}`);
     }
   }
   console.log(`[verify] ${sourceName}: sem revisão, usando original`);
@@ -376,114 +451,102 @@ Responda apenas o JSON corrigido.`;
 }
 
 // ─── Job Processor ───────────────────────────────────────────────────────────
-async function processJob(cura, opts, attempt = 1) {
+// Uma IA por vez (sem disparar 5 provedores em paralelo, o que queimava a cota
+// gratuita 5× mais rápido). Se todas as chaves estiverem na geladeira, espera
+// a primeira liberar, até o prazo do job.
+async function processJob(cura, opts) {
   const job = jobs.get(cura);
   if (!job) return;
-  job.attempts = attempt;
   job.startedAt = job.startedAt || Date.now();
   const deadline = job.startedAt + JOB_TIMEOUT_MS;
 
   const { prompt, type, systemPrompt, maxTokens, temperature } = opts;
   const isQuestions = type === "questions";
   const mt = maxTokens || 8192;
-  const temp = temperature || 0.85;
+  const temp = temperature ?? 0.85;
 
   const defaultSysMsg = isQuestions
     ? "Voce e um professor especialista em elaboracao de itens para o ENEM. Retorne APENAS o JSON valido. REGRA CRITICA: NUNCA coloque quebras de linha entre caracteres. O texto deve ser continuo e fluido como paragrafos normais. Nunca escreva letra por linha. Tabelas devem usar formato markdown com | e ---. Use espacos normais entre palavras. NUNCA inclua referencias a provas do ENEM como Questao XX - ENEM XXXX. As questoes sao INEDITAS. NUNCA repita a letra da alternativa no campo text. Seus textos serao lidos por estudantes, entao devem estar perfeitamente formatados."
     : "Voce e um professor brasileiro especialista. Responda em portugues do Brasil. NAO inclua explicacoes extras apos o JSON.";
   const sysMsg = systemPrompt || defaultSysMsg;
 
-  // Build a list of provider calls to try (parallel then sequential)
-  function buildParallelBatch() {
-    const batch = [];
-    if (groqKeys.length > 0) batch.push({ name: `groq-${groqKeys[0].slice(-4)}`, fn: () => callGroq(sysMsg, prompt, groqKeys[0], mt, temp, 70000) });
-    if (groqKeys.length > 1) batch.push({ name: `groq-${groqKeys[1].slice(-4)}`, fn: () => callGroq(sysMsg, prompt, groqKeys[1], mt, temp, 70000) });
-    if (googleApiKey) batch.push({ name: "gemini", fn: () => callGemini(sysMsg, prompt, mt, temp, 70000) });
-    if (openRouterKeys.length > 0) batch.push({ name: `or-${OR_MODELS[0].slice(0,15)}-${openRouterKeys[0].slice(-4)}`, fn: () => callOpenRouter(sysMsg, prompt, openRouterKeys[0], OR_MODELS[0], mt, temp, 70000) });
-    if (openRouterKeys.length > 1) batch.push({ name: `or-${OR_MODELS[1].slice(0,15)}-${openRouterKeys[1].slice(-4)}`, fn: () => callOpenRouter(sysMsg, prompt, openRouterKeys[1], OR_MODELS[1], mt, temp, 70000) });
-    return batch;
-  }
-
-  function buildSequentialAttempts() {
-    const seq = [];
-    for (const k of groqKeys) seq.push({ name: `groq-${k.slice(-4)}`, fn: () => callGroq(sysMsg, prompt, k, mt, temp, 60000) });
-    if (googleApiKey) seq.push({ name: "gemini", fn: () => callGemini(sysMsg, prompt, mt, temp, 60000) });
-    if (openRouterKeys.length > 0) {
-      for (const m of OR_MODELS) {
-        seq.push({ name: `or-${m.slice(0,15)}-${openRouterKeys[0].slice(-4)}`, fn: () => callOpenRouter(sysMsg, prompt, openRouterKeys[0], m, mt, temp, 60000) });
-      }
-    }
-    if (openRouterKeys.length > 1) {
-      for (const m of OR_MODELS) {
-        seq.push({ name: `or-${m.slice(0,15)}-${openRouterKeys[1].slice(-4)}`, fn: () => callOpenRouter(sysMsg, prompt, openRouterKeys[1], m, mt, temp, 60000) });
-      }
-    }
-    return seq;
-  }
-
-  async function tryOneOrThrow(name, fn) {
-    const raw = await fn();
-    if (!raw || (typeof raw === "string" && raw.length === 0)) throw new Error(`${name} returned empty`);
+  async function tryOne(a) {
+    const raw = await a.fn();
+    if (!raw || (typeof raw === "string" && raw.length === 0)) throw new Error(`${a.name} returned empty`);
     if (isQuestions) {
       const parsed = extractJson(raw);
-      if (!Array.isArray(parsed)) throw new Error(`${name} returned non-array`);
+      if (!Array.isArray(parsed)) throw new Error(`${a.name} returned non-array`);
       const normalized = normalizeQuestions(parsed);
-      if (!validateQuestions(normalized)) throw new Error(`${name} failed validation`);
-      return { name, value: normalized };
+      if (!validateQuestions(normalized)) throw new Error(`${a.name} failed validation`);
+      return normalized;
     }
     let text = stripCodeFences(typeof raw === "string" ? raw : JSON.stringify(raw));
-    if (!text) throw new Error(`${name} returned empty text`);
-    if (type === "repertoires") {
-      text = await verifyRepertoires(text, name);
+    if (!text) throw new Error(`${a.name} returned empty text`);
+    if (type === "repertoires") text = await verifyRepertoires(text, a.name);
+    return text;
+  }
+
+  let tries = 0;
+  while (Date.now() < deadline) {
+    const attempts = buildAttempts(sysMsg, prompt, mt, temp)
+      .filter((a) => isCool(a.id) && (!a.modelId || isCool(a.modelId)));
+    if (attempts.length === 0) {
+      // Todas na geladeira: espera a mais próxima liberar (máx. 15 s por volta).
+      const soonest = Math.min(...[...cooldownUntil.values()].filter((t) => t > Date.now()), Date.now() + 15000);
+      await new Promise((r) => setTimeout(r, Math.max(1000, Math.min(15000, soonest - Date.now()))));
+      continue;
     }
-    return { name, value: text };
-  }
-
-  // ── Parallel batch ──
-  console.log(`[${cura}] Attempt ${attempt}: trying parallel batch`);
-  const parallel = buildParallelBatch();
-  try {
-    const winner = await Promise.any(parallel.map(a => tryOneOrThrow(a.name, a.fn)));
-    job.status = "done";
-    job.result = winner.value;
-    job.completedAt = Date.now();
-    console.log(`[${cura}] OK via ${winner.name} (parallel)`);
-    return;
-  } catch (e) {
-    console.log(`[${cura}] Parallel batch failed (${e.errors?.length || 0} providers), trying sequential fallback`);
-  }
-
-  // ── Sequential fallback ──
-  const seqAttempts = buildSequentialAttempts();
-  for (const a of seqAttempts.slice(0, 12)) {
-    if (Date.now() > deadline) break;
-    try {
-      const result = await tryOneOrThrow(a.name, a.fn);
-      job.status = "done";
-      job.result = result.value;
-      job.completedAt = Date.now();
-      console.log(`[${cura}] OK via ${a.name} (sequential)`);
-      return;
-    } catch (err) {
-      console.log(`[${cura}] seq ${a.name} failed: ${err.message?.slice(0, 60)}`);
+    for (const a of attempts) {
       if (Date.now() > deadline) break;
-      await new Promise(r => setTimeout(r, err.message.includes("429") ? 2000 : 500));
+      if (!isCool(a.id) || (a.modelId && !isCool(a.modelId))) continue;
+      tries++;
+      job.attempts = tries;
+      try {
+        const value = await tryOne(a);
+        job.status = "done";
+        job.result = value;
+        job.completedAt = Date.now();
+        console.log(`[${cura}] OK via ${a.name} (tentativa ${tries}, ${Math.round((Date.now() - job.startedAt) / 1000)}s)`);
+        return;
+      } catch (err) {
+        penalize(a, err);
+        console.log(`[${cura}] ${a.name} falhou: ${String(err?.message || err).slice(0, 80)}`);
+      }
+      if (tries >= 25) break;
     }
-  }
-
-  // ── Retry once ──
-  if (attempt < 2 && Date.now() < deadline) {
-    const delay = Math.min(15000, deadline - Date.now());
-    console.log(`[${cura}] All combos failed. Retry in ${delay / 1000}s...`);
-    await new Promise(r => setTimeout(r, delay));
-    return processJob(cura, opts, attempt + 1);
+    if (tries >= 25) break;
   }
 
   job.status = "error";
   job.error = "Todos os modelos falharam apos tentativas";
   job.completedAt = Date.now();
-  console.log(`[${cura}] FAILED after ${attempt} attempts`);
+  console.log(`[${cura}] FAILED after ${tries} attempts`);
 }
+
+/** Puxa jobs da fila enquanto houver vaga. */
+function pump() {
+  while (activeJobs < MAX_ACTIVE && waiting.length > 0) {
+    const { cura, opts } = waiting.shift();
+    const job = jobs.get(cura);
+    if (!job || job.status !== "processing") continue;
+    activeJobs++;
+    processJob(cura, opts)
+      .catch((err) => {
+        console.error(`[${cura}] processJob error:`, err?.message);
+        const j = jobs.get(cura);
+        if (j) {
+          j.status = "error";
+          j.error = err?.message || "erro interno";
+          j.completedAt = Date.now();
+        }
+      })
+      .finally(() => {
+        activeJobs = Math.max(0, activeJobs - 1);
+        pump();
+      });
+  }
+}
+
 
 // ─── Routes ──────────────────────────────────────────────────────────────────
 
@@ -498,6 +561,9 @@ app.get("/api/health", (req, res) => {
     keys: { groq: groqKeys.length, gemini: !!googleApiKey, openrouter: openRouterKeys.length },
     jobs: counts,
     activeJobs,
+    waiting: waiting.length,
+    maxActive: MAX_ACTIVE,
+    keysCooling: [...cooldownUntil.values()].filter((t) => t > Date.now()).length,
   });
 });
 
@@ -508,11 +574,9 @@ app.post("/api/process", requireInternalKey, (req, res) => {
     return res.status(400).json({ error: "cura and prompt required" });
   }
 
-  if (jobs.size >= MAX_JOBS) {
-    return res.status(429).json({ error: "limite de jobs atingido. Tente novamente em instantes." });
-  }
-  if (activeJobs >= MAX_ACTIVE) {
-    return res.status(429).json({ error: "servidor de IA ocupado. Tente novamente em instantes." });
+  if (jobs.has(cura)) return res.json({ ok: true, cura, duplicate: true });
+  if (jobs.size >= MAX_JOBS || waiting.length >= MAX_WAITING) {
+    return res.status(429).json({ error: "Fila de IA cheia. Tente novamente em instantes." });
   }
 
   const jobType = type || "general";
@@ -524,7 +588,7 @@ app.post("/api/process", requireInternalKey, (req, res) => {
     type: jobType,
     systemPrompt: systemPrompt || null,
     maxTokens: maxTokens || 8192,
-    temperature: temperature || 0.85,
+    temperature: temperature ?? 0.85,
     result: null,
     error: null,
     attempts: 0,
@@ -533,22 +597,10 @@ app.post("/api/process", requireInternalKey, (req, res) => {
     completedAt: null,
   });
 
-  activeJobs++;
-  processJob(cura, { prompt, type: jobType, systemPrompt, maxTokens, temperature }, 1)
-    .catch((err) => {
-      console.error(`[${cura}] processJob error:`, err?.message);
-      const j = jobs.get(cura);
-      if (j) {
-        j.status = "error";
-        j.error = err?.message || "erro interno";
-        j.completedAt = Date.now();
-      }
-    })
-    .finally(() => {
-      activeJobs = Math.max(0, activeJobs - 1);
-    });
+  waiting.push({ cura, opts: { prompt, type: jobType, systemPrompt, maxTokens, temperature } });
+  pump();
 
-  res.json({ ok: true, cura });
+  res.json({ ok: true, cura, queued: waiting.length });
 });
 
 // Poll job status
@@ -563,6 +615,7 @@ app.get("/api/status/:cura", requireInternalKey, (req, res) => {
     result: job.result,
     error: job.error,
     attempts: job.attempts,
+    queuePosition: job.startedAt ? 0 : waiting.findIndex((w) => w.cura === job.cura) + 1,
     createdAt: job.createdAt,
     completedAt: job.completedAt,
     expiresAt: job.completedAt ? job.completedAt + 5 * 60 * 1000 : null,

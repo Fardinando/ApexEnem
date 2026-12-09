@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { GraduationCap, Loader2, Sparkles, Crown, Clock, Target, ListChecks, BookOpen, ClipboardCheck, Home } from 'lucide-react';
-import { getPlanId, chargeFeature, addCoins, getFeatureCost } from '../lib/coins';
+import { getPlanId, chargeFeature, addCoins, getFeatureCost, refreshWallet } from '../lib/coins';
 import { planHasTeacherAI } from '../config/plans';
 import { navigate } from '../lib/nav';
 
@@ -11,6 +11,29 @@ interface TeacherPlan {
   steps?: { title: string; duration?: string; description: string }[];
   assessment?: string[];
   homework?: string[];
+}
+
+async function pollTeacherPlan(cura: string): Promise<{ ok: true; plan: TeacherPlan } | { ok: false; error: string }> {
+  const deadline = Date.now() + 180_000;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 2500));
+    try {
+      const res = await fetch(`/api/ai-task/${encodeURIComponent(cura)}`);
+      if (!res.ok) continue;
+      const data = await res.json();
+      if (data.status === 'error') return { ok: false, error: data.error || 'Não foi possível gerar o plano agora.' };
+      if (data.status === 'done') {
+        const raw = typeof data.result === 'string' ? data.result : JSON.stringify(data.result);
+        const match = raw.match(/{[sS]*}/);
+        try {
+          const plan = JSON.parse(match ? match[0] : raw);
+          if (plan?.title) return { ok: true, plan };
+        } catch { /* cai no erro abaixo */ }
+        return { ok: false, error: 'A IA devolveu um plano incompleto. Tente de novo.' };
+      }
+    } catch { /* rede instável: tenta de novo */ }
+  }
+  return { ok: false, error: 'A IA está demorando mais que o normal. Tente de novo em alguns minutos.' };
 }
 
 const SUBJECTS = ['Matemática', 'Português', 'Redação', 'História', 'Geografia', 'Biologia', 'Química', 'Física', 'Filosofia', 'Sociologia', 'Inglês'];
@@ -74,12 +97,20 @@ export default function TeacherPlanView({ accessToken, onUpgrade }: { accessToke
         addCoins(getFeatureCost('teacherPlan'), 'Reembolso: falha no plano de aula');
         return;
       }
-      if (data.pending) {
-        setError('O plano está sendo processado. Tente novamente em instantes.');
-        addCoins(getFeatureCost('teacherPlan'), 'Reembolso: plano pendente');
+      if (data.pending && data.cura) {
+        // A IA trabalha em fila: consulta o resultado a cada 2,5 s (até 3 min).
+        const result = await pollTeacherPlan(data.cura);
+        if ('error' in result) {
+          setError(result.error);
+          addCoins(getFeatureCost('teacherPlan'), 'Reembolso: falha no plano de aula');
+          return;
+        }
+        setPlan(result.plan);
+        refreshWallet();
         return;
       }
       setPlan(data as TeacherPlan);
+      refreshWallet();
     } catch {
       setError('Falha de conexão. Tente novamente.');
       addCoins(getFeatureCost('teacherPlan'), 'Reembolso: falha de conexão');

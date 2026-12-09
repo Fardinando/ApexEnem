@@ -62,7 +62,7 @@ function parseAiJson(text: unknown): any | null {
 }
 
 async function pollRepertoires(cura: string): Promise<{ categories?: RepertoireCategory[]; error?: string } | null> {
-  const deadline = Date.now() + 90000;
+  const deadline = Date.now() + 180000;
   while (Date.now() < deadline) {
     await sleep(2500);
     try {

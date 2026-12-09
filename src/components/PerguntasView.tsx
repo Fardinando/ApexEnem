@@ -6,7 +6,7 @@ import MathRenderer from './MathRenderer';
 import LoadingOverlay from './LoadingOverlay';
 import CoinGateModal from './CoinGateModal';
 import { useCoinGate } from '../lib/useCoinGate';
-import { addCoins, getFeatureCost } from '../lib/coins';
+import { addCoins, getFeatureCost, refreshWallet } from '../lib/coins';
 import { getParamsForQuestion, generateQuestionId } from '../lib/tri-params';
 
 function cleanText(s: string): string {
@@ -110,7 +110,7 @@ export default function PerguntasView({ onWrongAnswer, hardSubjects = [], triPro
       const curas: string[] = data.curas;
       const pollStart = Date.now();
       const POLL_INTERVAL = 2500;
-      const MAX_POLL = 120000;
+      const MAX_POLL = 180000;
       const seenCuras = new Set<string>();
 
       const poll = async (): Promise<void> => {
@@ -162,8 +162,15 @@ export default function PerguntasView({ onWrongAnswer, hardSubjects = [], triPro
             setRevealedQuestions(prev => prev === 0 ? 1 : prev);
           }
 
-          if (!anyProcessing && seenCuras.size > 0) {
+          if (!anyProcessing) {
+            // Tudo terminou (pronto ou com erro). O servidor só cobra as questões entregues.
+            if (seenCuras.size === 0) {
+              const firstErr = results.find((r: any) => r?.status === 'error')?.error;
+              setError(firstErr || 'A IA não conseguiu gerar as questões agora. Tente novamente.');
+              addCoins(getFeatureCost('aiQuestion'), 'Reembolso: falha ao gerar questões');
+            }
             setIsLoading(false);
+            refreshWallet();
             return;
           }
 
