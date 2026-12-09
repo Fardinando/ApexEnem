@@ -5,6 +5,7 @@ import dotenv from "dotenv";
 import { createClient } from "@supabase/supabase-js";
 import rateLimit from "express-rate-limit";
 import { PROMPTS, ModelConfig } from "./prompts.js";
+import { AwsClient } from "aws4fetch";
 import { jsonrepair } from "jsonrepair";
 import { z, ZodTypeAny } from "zod";
 
@@ -203,8 +204,10 @@ app.use((req, res, next) => {
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self' data:",
     "frame-src https://*.hcaptcha.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://www.google.com https://br.wps.com",
-    "connect-src 'self' https://*.supabase.co https://openrouter.ai https://enem.dev https://api.enem.dev https://www.google-analytics.com https://region1.google-analytics.com https://pagead2.googlesyndication.com https://securepubads.g.doubleclick.net",
+    "connect-src 'self' https://*.r2.cloudflarestorage.com https://*.supabase.co https://openrouter.ai https://enem.dev https://api.enem.dev https://www.google-analytics.com https://region1.google-analytics.com https://pagead2.googlesyndication.com https://securepubads.g.doubleclick.net",
     "img-src 'self' data: https://storage.googleapis.com https://pagead2.googlesyndication.com https://*.gstatic.com https://*.googleusercontent.com https://www.google-analytics.com",
+    "media-src 'self' blob:",
+    "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -2506,6 +2509,111 @@ END $$;`;
 // Chamado diariamente pelo cron de /api/retention em vercel.json.
 // Protegido pelo header x-vercel-cron (presente apenas em chamadas de cron real)
 // ou por CRON_SECRET quando configurada em env.
+// ─── Videoaulas (Cloudflare R2) ──────────────────────────────────────────────
+// Bucket PRIVADO. Os vídeos estão em HLS com os pedaços criptografados
+// (AES-128). Para o aluno logado, o servidor devolve uma playlist com links
+// assinados que expiram e entrega a chave por esta API, só para quem está
+// logado. Link copiado ou arquivo baixado não toca sem a chave.
+const R2_ACCOUNT_ID = process.env.R2_ACCOUNT_ID || "";
+const R2_BUCKET = process.env.R2_BUCKET || "apexenem-videos";
+const R2_LINK_TTL_S = 3 * 3600; // o link de cada pedaço vale 3 h (dá para ver a aula inteira)
+let r2Client: AwsClient | null = null;
+function r2() {
+  if (!r2Client && R2_ACCOUNT_ID && process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY) {
+    r2Client = new AwsClient({
+      accessKeyId: process.env.R2_ACCESS_KEY_ID,
+      secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
+      service: "s3",
+      region: "auto",
+    });
+  }
+  return r2Client;
+}
+const r2ObjectUrl = (key: string) =>
+  `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com/${R2_BUCKET}/${key.split("/").map(encodeURIComponent).join("/")}`;
+
+async function r2Presign(key: string, ttl = R2_LINK_TTL_S) {
+  const url = new URL(r2ObjectUrl(key));
+  url.searchParams.set("X-Amz-Expires", String(ttl));
+  const signed = await r2()!.sign(new Request(url, { method: "GET" }), { aws: { signQuery: true } });
+  return signed.url;
+}
+async function r2GetText(key: string) {
+  const r = await r2()!.fetch(r2ObjectUrl(key));
+  if (!r.ok) throw new Error(`R2 ${r.status}`);
+  return r.text();
+}
+
+const VIDEO_ID_RE = /^[a-z0-9-]{3,80}$/;
+const videoLimiter = distributedRateLimit({ name: "videos", max: 300, windowSec: 3600 });
+
+app.get("/api/videos", async (_req, res) => {
+  if (!supabaseAdmin) return res.status(503).json({ error: "Indisponível." });
+  const { data, error } = await supabaseAdmin
+    .from("video_lessons")
+    .select("id, title, area, topic, duration_s, has_captions, sort")
+    .eq("published", true)
+    .order("area").order("sort").order("title");
+  if (error) return res.status(500).json({ error: "Falha ao listar videoaulas." });
+  res.set("Cache-Control", "private, max-age=300");
+  return res.json({ videos: data || [] });
+});
+
+async function loadVideo(id: string) {
+  if (!VIDEO_ID_RE.test(id) || !supabaseAdmin) return null;
+  const { data } = await supabaseAdmin
+    .from("video_lessons").select("id, hls_prefix, has_captions").eq("id", id).eq("published", true).maybeSingle();
+  return data;
+}
+
+// Playlist do aluno: troca cada pedaço por um link assinado e aponta a chave para esta API.
+app.get("/api/videos/:id/playlist.m3u8", videoLimiter, async (req, res) => {
+  if (!r2()) return res.status(503).json({ error: "Videoaulas ainda não configuradas." });
+  const video = await loadVideo(req.params.id);
+  if (!video) return res.status(404).json({ error: "Videoaula não encontrada." });
+  try {
+    const playlist = await r2GetText(`${video.hls_prefix}/index.m3u8`);
+    const lines = await Promise.all(playlist.split(/\r?\n/).map(async (line) => {
+      if (line.startsWith("#EXT-X-KEY")) {
+        return line.replace(/URI="[^"]*"/, `URI="/api/videos/${video.id}/key"`);
+      }
+      if (line && !line.startsWith("#")) return r2Presign(`${video.hls_prefix}/${line.trim()}`);
+      return line;
+    }));
+    res.set("Content-Type", "application/vnd.apple.mpegurl");
+    res.set("Cache-Control", "private, no-store");
+    return res.send(lines.join("\n"));
+  } catch (err: any) {
+    console.error("[videos] playlist falhou:", err?.message);
+    return res.status(502).json({ error: "Não foi possível carregar a videoaula." });
+  }
+});
+
+// Chave AES-128 do vídeo (16 bytes). Só sai para quem está logado.
+app.get("/api/videos/:id/key", videoLimiter, async (req, res) => {
+  if (!supabaseAdmin || !VIDEO_ID_RE.test(req.params.id)) return res.status(404).end();
+  const { data } = await supabaseAdmin.from("video_keys").select("key_hex").eq("video_id", req.params.id).maybeSingle();
+  if (!data?.key_hex) return res.status(404).end();
+  res.set("Content-Type", "application/octet-stream");
+  res.set("Cache-Control", "private, no-store");
+  return res.send(Buffer.from(data.key_hex, "hex"));
+});
+
+// Legenda em WebVTT (português).
+app.get("/api/videos/:id/captions.vtt", videoLimiter, async (req, res) => {
+  if (!r2()) return res.status(503).end();
+  const video = await loadVideo(req.params.id);
+  if (!video?.has_captions) return res.status(404).end();
+  try {
+    const vtt = await r2GetText(`${video.hls_prefix}/pt.vtt`);
+    res.set("Content-Type", "text/vtt; charset=utf-8");
+    res.set("Cache-Control", "private, max-age=3600");
+    return res.send(vtt);
+  } catch {
+    return res.status(502).end();
+  }
+});
+
 app.get("/api/retention", async (req, res) => {
   const cronHeader = req.headers["x-vercel-cron"];
   const cronSecret = process.env.CRON_SECRET;

@@ -4,6 +4,10 @@
 
 let apiToken: string | null = null;
 
+export function getApiAuthToken() {
+  return apiToken;
+}
+
 export function setApiAuthToken(token: string | null) {
   apiToken = token || null;
 }

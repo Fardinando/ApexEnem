@@ -36,6 +36,7 @@ const SimuladosView = lazy(() => import('./components/SimuladosView'));
 const ConfiguracoesView = lazy(() => import('./components/ConfiguracoesView'));
 const AprendizadoView = lazy(() => import('./components/AprendizadoView'));
 const AulasView = lazy(() => import('./components/AulasView'));
+const VideoaulasView = lazy(() => import('./components/VideoaulasView'));
 const SalasView = lazy(() => import('./components/SalasView'));
 const PerfilView = lazy(() => import('./components/PerfilView'));
 const TeacherPlanView = lazy(() => import('./components/TeacherPlanView'));
@@ -752,6 +753,9 @@ export default function App() {
               triProfile={triProfile}
               onSaveResponses={handleSaveQuestionResponses}
             />
+          )}
+          {activeTab === 'videoaulas' && (
+            <VideoaulasView studentName={profile?.name || currentUser.name} studentId={(session?.user?.id || '').slice(0, 8).toUpperCase()} />
           )}
           {activeTab === 'aulas' && (
             <AulasView currentUser={currentUser as any} wrongAnswers={wrongAnswers} />
