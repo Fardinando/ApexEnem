@@ -133,13 +133,23 @@ def quebrar(texto: str, largura: int = 42) -> str:
 _modelo = None
 
 
-def legendar(origem: Path, destino_vtt: Path) -> None:
+def audio_16k(ffmpeg: str, origem: Path):
+    """Áudio mono 16 kHz em float32, decodificado pelo ffmpeg (evita o PyAV do faster-whisper)."""
+    import numpy as np
+    bruto = subprocess.run(
+        [ffmpeg, "-nostdin", "-v", "error", "-i", str(origem), "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", "-"],
+        check=True, stdout=subprocess.PIPE,
+    ).stdout
+    return np.frombuffer(bruto, np.int16).astype(np.float32) / 32768.0
+
+
+def legendar(ffmpeg: str, origem: Path, destino_vtt: Path) -> None:
     global _modelo
     if _modelo is None:
         from faster_whisper import WhisperModel
         _modelo = WhisperModel("large-v3", device="cuda", compute_type="int8_float16")
     segmentos, _ = _modelo.transcribe(
-        str(origem), language="pt", vad_filter=True, beam_size=5,
+        audio_16k(ffmpeg, origem), language="pt", vad_filter=True, beam_size=5,
         initial_prompt=PROMPT_LEGENDA, condition_on_previous_text=False,
     )
     partes = ["WEBVTT", ""]
@@ -265,7 +275,7 @@ def main() -> None:
         tem_legenda = False
         if not args.sem_legendas:
             print("    legendando...")
-            legendar(origem, pasta / "pt.vtt")
+            legendar(args.ffmpeg, origem, pasta / "pt.vtt")
             tem_legenda = True
         aula = {
             "id": vid, "title": titulo_de(origem), "area": area, "topic": topico,
