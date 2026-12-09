@@ -99,6 +99,21 @@ export default function PerguntasView({ onWrongAnswer, hardSubjects = [], triPro
 
       const data = await res.json();
 
+      // Questões do banco (geradas à noite): aparecem na hora, sem esperar a IA.
+      if (res.ok && Array.isArray(data?.questions) && data.questions.length > 0) {
+        setQuestions(data.questions.map((q: any, i: number) => ({
+          ...q,
+          id: q.id || `bank-q-${Date.now()}-${i}`,
+          area: q.area || selectedArea,
+          statement: cleanText(q.statement || ''),
+          explanation: cleanText(q.explanation || ''),
+        })));
+        setRevealedQuestions(1);
+        setIsLoading(false);
+        refreshWallet();
+        return;
+      }
+
       if (!res.ok || !data?.curas) {
         const errMsg = data?.error || `Erro ${res.status}: não foi possível iniciar geração.`;
         setError(errMsg);

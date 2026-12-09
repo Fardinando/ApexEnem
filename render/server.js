@@ -89,6 +89,7 @@ const MAX_WAITING = 400;
 const MAX_ACTIVE = Number(process.env.MAX_ACTIVE_JOBS || 10);
 const JOB_TIMEOUT_MS = 240000;        // 4 min por job (a partir do início do processamento)
 const QUEUE_TIMEOUT_MS = 300000;      // 5 min esperando na fila => erro
+const LOW_QUEUE_TIMEOUT_MS = 2 * 3600 * 1000; // lote noturno pode esperar a vez
 const STALE_PROCESSING_MS = 420000;   // 7 min => mark stale
 let activeJobs = 0;
 
@@ -107,12 +108,15 @@ setInterval(() => {
         jobs.delete(cura);
       }
     } else if (job.status === "processing") {
-      if (!job.startedAt && now - job.createdAt > QUEUE_TIMEOUT_MS) {
+      if (!job.startedAt && now - job.createdAt > (job.low ? LOW_QUEUE_TIMEOUT_MS : QUEUE_TIMEOUT_MS)) {
         job.status = "error";
         job.error = "Servidor de IA muito ocupado. Tente novamente em alguns minutos.";
         job.completedAt = now;
         const i = waiting.findIndex((w) => w.cura === cura);
         if (i !== -1) waiting.splice(i, 1);
+        const j = lowWaiting.findIndex((w) => w.cura === cura);
+        if (j !== -1) lowWaiting.splice(j, 1);
+        void notifyCallback(cura);
         console.log(`[${cura}] expired in queue`);
       } else if (job.startedAt && now - job.startedAt > STALE_PROCESSING_MS) {
         job.status = "error";
@@ -523,13 +527,44 @@ async function processJob(cura, opts) {
   console.log(`[${cura}] FAILED after ${tries} attempts`);
 }
 
-/** Puxa jobs da fila enquanto houver vaga. */
+// Jobs de prioridade baixa (geração noturna do banco de questões, repertórios
+// em segundo plano) só usam vaga quando não há aluno esperando, e no máximo
+// LOW_MAX_ACTIVE ao mesmo tempo.
+const lowWaiting = [];
+const LOW_MAX_ACTIVE = Number(process.env.LOW_MAX_ACTIVE_JOBS || 3);
+let lowActive = 0;
+
+/** Avisa o backend quando um job com callback termina (ok ou erro). */
+async function notifyCallback(cura) {
+  const job = jobs.get(cura);
+  if (!job || !job.callbackUrl || job.callbackSent) return;
+  if (job.status !== "done" && job.status !== "error") return;
+  job.callbackSent = true;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const r = await fetchWithTimeout(job.callbackUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-internal-key": INTERNAL_API_KEY || "" },
+        body: JSON.stringify({ cura, status: job.status, result: job.result, error: job.error }),
+      }, 15000);
+      if (r.ok) return;
+      console.log(`[${cura}] callback HTTP ${r.status}`);
+    } catch (err) {
+      console.log(`[${cura}] callback falhou: ${err?.message}`);
+    }
+    await new Promise((res) => setTimeout(res, 5000 * (i + 1)));
+  }
+}
+
+/** Puxa jobs da fila enquanto houver vaga (alunos primeiro). */
 function pump() {
-  while (activeJobs < MAX_ACTIVE && waiting.length > 0) {
-    const { cura, opts } = waiting.shift();
+  while (activeJobs < MAX_ACTIVE && (waiting.length > 0 || (lowWaiting.length > 0 && lowActive < LOW_MAX_ACTIVE))) {
+    const low = waiting.length === 0;
+    const { cura, opts } = low ? lowWaiting.shift() : waiting.shift();
     const job = jobs.get(cura);
     if (!job || job.status !== "processing") continue;
     activeJobs++;
+    if (low) lowActive++;
     processJob(cura, opts)
       .catch((err) => {
         console.error(`[${cura}] processJob error:`, err?.message);
@@ -542,6 +577,8 @@ function pump() {
       })
       .finally(() => {
         activeJobs = Math.max(0, activeJobs - 1);
+        if (low) lowActive = Math.max(0, lowActive - 1);
+        void notifyCallback(cura);
         pump();
       });
   }
@@ -569,13 +606,14 @@ app.get("/api/health", (req, res) => {
 
 // Submit a job (async)
 app.post("/api/process", requireInternalKey, (req, res) => {
-  const { cura, prompt, type, systemPrompt, maxTokens, temperature } = req.body;
+  const { cura, prompt, type, systemPrompt, maxTokens, temperature, callbackUrl, priority } = req.body;
   if (!cura || !prompt) {
     return res.status(400).json({ error: "cura and prompt required" });
   }
 
   if (jobs.has(cura)) return res.json({ ok: true, cura, duplicate: true });
-  if (jobs.size >= MAX_JOBS || waiting.length >= MAX_WAITING) {
+  const isLow = priority === "low";
+  if (jobs.size >= MAX_JOBS || (isLow ? lowWaiting.length >= MAX_WAITING : waiting.length >= MAX_WAITING)) {
     return res.status(429).json({ error: "Fila de IA cheia. Tente novamente em instantes." });
   }
 
@@ -595,9 +633,12 @@ app.post("/api/process", requireInternalKey, (req, res) => {
     createdAt: Date.now(),
     startedAt: null,
     completedAt: null,
+    callbackUrl: typeof callbackUrl === "string" && callbackUrl.startsWith("https://") ? callbackUrl : null,
+    callbackSent: false,
+    low: isLow,
   });
 
-  waiting.push({ cura, opts: { prompt, type: jobType, systemPrompt, maxTokens, temperature } });
+  (isLow ? lowWaiting : waiting).push({ cura, opts: { prompt, type: jobType, systemPrompt, maxTokens, temperature } });
   pump();
 
   res.json({ ok: true, cura, queued: waiting.length });

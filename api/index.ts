@@ -44,7 +44,7 @@ const apiLimiter = rateLimit({
   max: 90,
   standardHeaders: true,
   legacyHeaders: false,
-  skip: (req) => req.method === "GET" && POLLING_PATH.test(req.originalUrl || req.url),
+  skip: (req) => (req.method === "GET" && POLLING_PATH.test(req.originalUrl || req.url)) || (req.originalUrl || req.url).startsWith("/api/ai-callback"),
   message: { error: "Muitas requisições. Tente novamente em 1 minuto." }
 });
 
@@ -249,7 +249,7 @@ const requireAuth = async (req: any, res: any, next: any) => {
     "/enem-questions", "/stats", "/beta-request",
     "/contact", "/denuncia", "/password-reset-request",
     "/send-parental-notice", "/responsavel/dashboard", "/parent/signup",
-    "/retention",
+    "/retention", "/ai-callback", "/question-bank/nightly",
   ];
   const checkPath = req.path.startsWith("/api/") ? req.path : `/api${req.path}`;
   const isPublic = publicRoutes.includes(req.path) || publicRoutes.includes(checkPath) || req.path.startsWith("/repertoires/status/") || checkPath.startsWith("/api/repertoires/status/");
@@ -442,7 +442,7 @@ function sanitizeQuestions(questions: any[]): any[] {
   }));
 }
 
-async function callAI(opts: { systemPrompt?: string; userPrompt: string; maxTokens?: number; temperature?: number; timeout?: number; type?: string; charge?: { userId: string; feature: AiFeature } }): Promise<string> {
+async function callAI(opts: { systemPrompt?: string; userPrompt: string; maxTokens?: number; temperature?: number; timeout?: number; type?: string; charge?: { userId: string; feature: AiFeature }; saveAs?: { kind: "repertoire"; payload: Record<string, any> } }): Promise<string> {
   const renderUrl = process.env.RENDER_PROCESS_URL;
   if (!renderUrl) throw new Error("RENDER_PROCESS_URL not set");
   const base = renderUrl.replace(/\/+$/, "");
@@ -455,6 +455,12 @@ async function callAI(opts: { systemPrompt?: string; userPrompt: string; maxToke
   // Reserva as moedas ANTES de mandar para a IA (lança InsufficientCoins).
   if (opts.charge) await reserveCoins(opts.charge.userId, opts.charge.feature, [cura]);
 
+  // Resultado que deve ficar guardado (ex.: repertório de tema novo): o serviço
+  // de IA avisa o backend por callback, mesmo que o aluno feche a página.
+  if (opts.saveAs && supabaseAdmin) {
+    await supabaseAdmin.from("ai_batch_jobs").insert({ cura, kind: opts.saveAs.kind, payload: opts.saveAs.payload });
+  }
+
   try {
     const r = await fetch(`${base}/api/process`, {
       method: "POST",
@@ -466,6 +472,7 @@ async function callAI(opts: { systemPrompt?: string; userPrompt: string; maxToke
         systemPrompt: opts.systemPrompt || null,
         maxTokens: opts.maxTokens || 8192,
         temperature: opts.temperature ?? 0.85,
+        ...(opts.saveAs ? { callbackUrl: `${PUBLIC_BASE_URL}/api/ai-callback` } : {}),
       }),
       signal: AbortSignal.timeout(8000),
     });
@@ -846,8 +853,24 @@ REGRAS CRÍTICAS:
 7. Revise cada item antes de responder: o título existe? o ano está certo? é uma obra MUITO conhecida? o tema é o FOCO dela? Se alguma resposta for "não", substitua por outra obra.
 Apenas JSON puro.`;
 
+    // 1) Tema já pesquisado: mostra do banco, sem IA (mesmo preço para quem está logado).
     try {
-      const raw = await callAI({ systemPrompt, userPrompt, maxTokens: 4096, temperature: 0.5, timeout: 25000, type: "repertoires", charge: (req as any).user ? { userId: (req as any).user.id, feature: "repertoires" } : undefined });
+      const cached = await pickCachedRepertoire(theme);
+      if (cached) {
+        if ((req as any).user) {
+          const { data: paid } = await supabaseAdmin.rpc("wallet_spend", { p_user: (req as any).user.id, p_cost: AI_COSTS.repertoires, p_reason: "Uso: repertoires" });
+          if (paid === false) return insufficientResponse(res);
+        }
+        if (cached.shouldRefresh) await refreshRepertoire(theme, { systemPrompt, userPrompt }).catch(() => null);
+        return res.json({ theme, categories: cached.categories, cached: true });
+      }
+    } catch (err: any) {
+      console.error("[repertoires] cache falhou:", err?.message); // segue para a IA
+    }
+
+    // 2) Tema novo: a IA pesquisa e o resultado fica salvo para os próximos.
+    try {
+      const raw = await callAI({ systemPrompt, userPrompt, maxTokens: 4096, temperature: 0.5, timeout: 25000, type: "repertoires", charge: (req as any).user ? { userId: (req as any).user.id, feature: "repertoires" } : undefined, saveAs: { kind: "repertoire", payload: { theme, theme_key: repertoireThemeKey(theme) } } });
       const data = extractJsonFromText(raw);
       if (!data?.categories) {
         return res.status(503).json({ error: "Resposta da IA inválida. Tente novamente." });
@@ -1138,7 +1161,228 @@ async function fetchReferenceQuestions(area: string, count: number = 8): Promise
   return all;
 }
 
-app.post("/api/questions", async (req, res) => {
+// ─── Banco de questões e tarefas de IA em segundo plano ─────────────────────
+// • Às 23h (Brasília) o cron pede QUESTION_BANK_DAILY questões à IA, divididas
+//   entre as 4 áreas, com prioridade baixa (alunos sempre passam na frente).
+// • O aluno recebe questões do banco na hora. Quando sobram poucas inéditas
+//   para ele naquela área, o servidor pede mais QUESTION_BANK_REFILL.
+// • O serviço de IA devolve cada resultado por callback (/api/ai-callback).
+const BANK_AREAS = ["Matemática", "Natureza", "Humanas", "Linguagens"];
+const QUESTION_BANK_DAILY = Number(process.env.QUESTION_BANK_DAILY || 20);
+const QUESTION_BANK_REFILL = 10;
+const QUESTION_BANK_LOW_WATER = 3; // repõe antes de acabar: o aluno nunca fica sem
+const QUESTIONS_PER_REQUEST = 3;
+const COIN_COST_QUESTIONS = 3; // mesmo preço de antes (COIN_COSTS.aiQuestion no front)
+const PUBLIC_BASE_URL = (process.env.PUBLIC_API_URL || "https://www.apexenem.com.br").replace(/\/+$/, "");
+
+/** Envia uma tarefa de prioridade baixa ao serviço de IA, com callback. */
+async function enqueueBackgroundJob(kind: "question" | "repertoire", payload: Record<string, any>, job: { prompt: string; type: string; systemPrompt?: string; maxTokens: number; temperature: number }) {
+  const renderUrl = process.env.RENDER_PROCESS_URL;
+  if (!renderUrl || !supabaseAdmin) return false;
+  const cura = crypto.randomUUID();
+  const { error } = await supabaseAdmin.from("ai_batch_jobs").insert({ cura, kind, payload });
+  if (error) { console.error("[batch] insert falhou:", error.message); return false; }
+  try {
+    const r = await fetch(`${renderUrl.replace(/\/+$/, "")}/api/process`, {
+      method: "POST",
+      headers: renderHeaders(),
+      body: JSON.stringify({ cura, ...job, priority: "low", callbackUrl: `${PUBLIC_BASE_URL}/api/ai-callback` }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return true;
+  } catch (err: any) {
+    console.error("[batch] envio falhou:", err?.message);
+    await supabaseAdmin.from("ai_batch_jobs").update({ status: "error", finished_at: new Date().toISOString() }).eq("cura", cura);
+    return false;
+  }
+}
+
+async function enqueueQuestionJobs(area: string, count: number, origin: "noturno" | "reposicao") {
+  const reference = await Promise.race([
+    fetchReferenceQuestions(area, 3).catch(() => []),
+    new Promise<any[]>((r) => setTimeout(() => r([]), 2000)),
+  ]);
+  const results = await Promise.all(Array.from({ length: count }, () =>
+    enqueueBackgroundJob("question", { area, origin }, {
+      prompt: PROMPTS.questions.buildPrompt(1, area, reference, []) as string,
+      type: "questions",
+      maxTokens: 4096,
+      temperature: 0.9,
+    })));
+  return results.filter(Boolean).length;
+}
+
+/** Repõe o banco de uma área, sem duplicar pedido que já está na fila. */
+async function refillQuestionBank(area: string) {
+  if (!supabaseAdmin) return;
+  const since = new Date(Date.now() - 30 * 60000).toISOString();
+  const { count } = await supabaseAdmin
+    .from("ai_batch_jobs")
+    .select("cura", { count: "exact", head: true })
+    .eq("kind", "question").eq("status", "pending")
+    .eq("payload->>area", area)
+    .gte("created_at", since);
+  if ((count || 0) >= QUESTION_BANK_REFILL / 2) return; // reposição já em andamento
+  const sent = await enqueueQuestionJobs(area, QUESTION_BANK_REFILL, "reposicao");
+  console.log(`[bank] reposição ${area}: ${sent} pedidos enviados`);
+}
+
+function isValidBankQuestion(q: any) {
+  return q && typeof q.statement === "string" && q.statement.trim().length >= 80
+    && Array.isArray(q.options) && q.options.length === 5
+    && q.options.every((o: any) => o && typeof o.text === "string" && o.text.trim())
+    && /^[A-E]$/.test(String(q.correctAnswer || ""));
+}
+
+/** Grava o resultado de uma tarefa de segundo plano (chamado pelo callback). */
+async function ingestBackgroundResult(cura: string, status: string, result: any) {
+  if (!supabaseAdmin) return;
+  // Só o primeiro aviso de cada tarefa vale (callback pode chegar repetido).
+  const { data: job } = await supabaseAdmin
+    .from("ai_batch_jobs")
+    .update({ status: status === "done" ? "done" : "error", finished_at: new Date().toISOString() })
+    .eq("cura", cura).eq("status", "pending")
+    .select("kind, payload")
+    .maybeSingle();
+  if (!job || status !== "done") return;
+
+  if (job.kind === "question") {
+    const list = sanitizeQuestions(Array.isArray(result) ? result : []);
+    const rows = list.filter(isValidBankQuestion).map((q: any) => ({
+      area: job.payload?.area,
+      statement: q.statement,
+      options: q.options.map((o: any, i: number) => ({ letter: "ABCDE"[i], text: o.text })),
+      correct_answer: String(q.correctAnswer).toUpperCase(),
+      explanation: q.explanation || null,
+      topic: q.topic || null,
+      origin: job.payload?.origin || "noturno",
+    }));
+    if (rows.length) {
+      const { error } = await supabaseAdmin.from("question_bank").insert(rows);
+      if (error) console.error("[bank] insert falhou:", error.message);
+    }
+  } else if (job.kind === "repertoire") {
+    await saveRepertoireVersion(job.payload?.theme, typeof result === "string" ? result : JSON.stringify(result));
+  }
+}
+
+// Callback do serviço de IA (autenticado pela chave interna, não por usuário).
+app.post("/api/ai-callback", async (req, res) => {
+  if (!RENDER_INTERNAL_KEY || req.headers["x-internal-key"] !== RENDER_INTERNAL_KEY) {
+    return res.status(401).json({ error: "unauthorized" });
+  }
+  const { cura, status, result } = req.body || {};
+  if (typeof cura !== "string" || !cura) return res.status(400).json({ error: "cura required" });
+  try {
+    await ingestBackgroundResult(cura, String(status), result);
+  } catch (err: any) {
+    console.error("[ai-callback] falhou:", err?.message);
+  }
+  return res.json({ ok: true });
+});
+
+// Cron diário 23h (Brasília) = 02:00 UTC: geração noturna do banco de questões.
+app.get("/api/question-bank/nightly", async (req, res) => {
+  const cronSecret = process.env.CRON_SECRET;
+  const ok = cronSecret ? req.headers.authorization === `Bearer ${cronSecret}` : req.headers["x-vercel-cron"] === "1";
+  if (!ok) return res.status(401).json({ error: "unauthorized" });
+  const perArea = Math.ceil(QUESTION_BANK_DAILY / BANK_AREAS.length);
+  const sent: Record<string, number> = {};
+  for (const area of BANK_AREAS) sent[area] = await enqueueQuestionJobs(area, perArea, "noturno");
+  console.log("[bank] geração noturna:", sent);
+  return res.json({ ok: true, sent });
+});
+
+// Aluno pede questões: entrega do banco na hora (sem esperar a IA).
+app.post("/api/questions", async (req: any, res) => {
+  const area = BANK_AREAS.includes(req.body?.area) ? req.body.area : "Matemática";
+  if (!supabaseAdmin) return generateLiveQuestions(req, res);
+  const { data, error } = await supabaseAdmin.rpc("question_bank_take", {
+    p_user: req.user.id, p_area: area, p_limit: QUESTIONS_PER_REQUEST, p_cost: COIN_COST_QUESTIONS,
+  });
+  if (error) {
+    console.error("[bank] take falhou:", error.message);
+    return generateLiveQuestions(req, res);
+  }
+  if (data?.insufficient) return insufficientResponse(res);
+  const questions = Array.isArray(data?.questions) ? data.questions : [];
+  // Sem waitUntil na Vercel: aguarda o envio (leva ~1–2 s, só quando o banco está acabando).
+  if ((data?.remaining ?? 0) < QUESTION_BANK_LOW_WATER) await refillQuestionBank(area).catch(() => null);
+  if (questions.length === 0) {
+    // Banco vazio para este aluno (ex.: primeiro dia): gera na hora, como antes.
+    return generateLiveQuestions(req, res);
+  }
+  return res.json({ questions: sanitizeQuestions(questions), fromBank: true });
+});
+
+// ─── Cache de repertórios ────────────────────────────────────────────────────
+// Tema pedido → procura no banco. Achou: mostra na hora (sem IA). Não achou:
+// a IA pesquisa e o resultado é salvo. Cada tema guarda até 3 versões, que
+// se alternam; de tempos em tempos uma versão nova é pesquisada em segundo plano.
+const REPERTOIRE_MAX_VERSIONS = 3;
+const REPERTOIRE_REFRESH_EVERY = 10;        // a cada 10 exibições por versão, pesquisa mais uma
+const REPERTOIRE_MAX_AGE_DAYS = 60;         // versão mais nova velha demais → pesquisa de novo
+
+function repertoireThemeKey(theme: string) {
+  return String(theme || "")
+    .normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
+async function saveRepertoireVersion(theme: string, raw: string) {
+  if (!supabaseAdmin || !theme) return;
+  let parsed: any = null;
+  try { parsed = extractJsonFromText(raw); } catch { parsed = null; }
+  if (!Array.isArray(parsed?.categories)) return;
+  await verifyItemTitles(parsed.categories);
+  const normalized = normalizeRepertoires(parsed);
+  if (!normalized?.categories?.length) return;
+  const theme_key = repertoireThemeKey(theme);
+  await supabaseAdmin.from("repertoire_cache").insert({ theme_key, theme, categories: normalized.categories });
+  // Mantém só as versões mais novas.
+  const { data: all } = await supabaseAdmin
+    .from("repertoire_cache").select("id").eq("theme_key", theme_key).order("created_at", { ascending: false });
+  const extra = (all || []).slice(REPERTOIRE_MAX_VERSIONS).map((r: any) => r.id);
+  if (extra.length) await supabaseAdmin.from("repertoire_cache").delete().in("id", extra);
+}
+
+/** Escolhe a versão menos exibida do tema e diz se está na hora de pesquisar outra. */
+async function pickCachedRepertoire(theme: string) {
+  if (!supabaseAdmin) return null;
+  const { data: versions } = await supabaseAdmin
+    .from("repertoire_cache")
+    .select("id, categories, served_count, created_at")
+    .eq("theme_key", repertoireThemeKey(theme))
+    .order("created_at", { ascending: false });
+  if (!versions?.length) return null;
+  const pick = [...versions].sort((a: any, b: any) => a.served_count - b.served_count)[0];
+  await supabaseAdmin.from("repertoire_cache").update({ served_count: pick.served_count + 1 }).eq("id", pick.id);
+  const totalServed = versions.reduce((a: number, v: any) => a + v.served_count, 0) + 1;
+  const newestAgeDays = (Date.now() - new Date(versions[0].created_at).getTime()) / 86400000;
+  const shouldRefresh =
+    (versions.length < REPERTOIRE_MAX_VERSIONS && totalServed >= REPERTOIRE_REFRESH_EVERY * versions.length)
+    || newestAgeDays > REPERTOIRE_MAX_AGE_DAYS;
+  return { categories: pick.categories, shouldRefresh };
+}
+
+/** Pesquisa uma versão nova do tema em segundo plano (sem duplicar pedido). */
+async function refreshRepertoire(theme: string, prompts: { systemPrompt: string; userPrompt: string }) {
+  if (!supabaseAdmin) return;
+  const since = new Date(Date.now() - 60 * 60000).toISOString();
+  const { count } = await supabaseAdmin
+    .from("ai_batch_jobs").select("cura", { count: "exact", head: true })
+    .eq("kind", "repertoire").eq("status", "pending")
+    .eq("payload->>theme_key", repertoireThemeKey(theme)).gte("created_at", since);
+  if ((count || 0) > 0) return;
+  await enqueueBackgroundJob("repertoire", { theme, theme_key: repertoireThemeKey(theme) }, {
+    prompt: prompts.userPrompt, systemPrompt: prompts.systemPrompt, type: "repertoires", maxTokens: 4096, temperature: 0.7,
+  });
+}
+
+// Geração na hora (antigo fluxo): só quando o banco não tem questão inédita
+// para o aluno. As questões chegam pelo polling de status-batch.
+async function generateLiveQuestions(req: any, res: any) {
   const renderUrl = process.env.RENDER_PROCESS_URL;
   console.log("[questions] RENDER_PROCESS_URL:", renderUrl ? renderUrl.slice(0, 30) + "..." : "MISSING");
   if (!renderUrl) {
@@ -1190,7 +1434,7 @@ app.post("/api/questions", async (req, res) => {
   }
 
   return res.json({ curas: accepted });
-});
+}
 
 // ─── Status das tarefas de IA ────────────────────────────────────────────────
 // • Render 404 (tarefa sumiu: reinício do serviço ou expirou) vira status
@@ -1311,6 +1555,78 @@ app.post("/api/openrouter-chat",
   }
 });
 
+// ─── Erros reais do aluno para a aula personalizada ─────────────────────────
+// Lê do banco as últimas questões que o aluno ERROU na área, busca o texto de
+// cada uma (banco de questões ou prova oficial do ENEM) e compara a letra que
+// ele marcou com a correta. A aula é montada em cima desses erros.
+const AREA_SUBJECT_ALIASES: Record<string, string[]> = {
+  "Matemática": ["Matemática"],
+  "Natureza": ["Natureza", "Ciências da Natureza"],
+  "Humanas": ["Humanas", "Ciências Humanas"],
+  "Linguagens": ["Linguagens", "Linguagens e Códigos"],
+};
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ENEM_ID_RE = /^enem-(\d{4})-(\d+)$/;
+
+type LessonMistake = { statement: string; options: { letter: string; text: string }[]; correct: string; chosen: string };
+
+async function fetchEnemQuestion(year: string, index: string) {
+  try {
+    const r = await fetch(`https://api.enem.dev/v1/exams/${year}/questions/${index}`, { signal: AbortSignal.timeout(2500) });
+    if (!r.ok) return null;
+    const q: any = await r.json();
+    return {
+      statement: ((q.context || "") + "\n" + (q.alternativesIntroduction || "")).trim(),
+      options: (q.alternatives || []).filter((a: any) => a?.text).map((a: any) => ({ letter: a.letter, text: a.text })),
+    };
+  } catch { return null; }
+}
+
+async function fetchLessonMistakes(userId: string, area: string): Promise<LessonMistake[]> {
+  if (!supabaseAdmin) return [];
+  const { data: wrong } = await supabaseAdmin
+    .from("question_responses")
+    .select("question_id, selected_answer, correct_answer, created_at")
+    .eq("user_id", userId)
+    .in("subject", AREA_SUBJECT_ALIASES[area] || [area])
+    .eq("is_correct", false)
+    .order("created_at", { ascending: false })
+    .limit(20);
+  if (!wrong?.length) return [];
+
+  // Uma entrada por questão (a resposta mais recente), no máximo 6 para caber no limite da IA.
+  const seen = new Set<string>();
+  const latest = wrong.filter((w: any) => w.question_id && !seen.has(w.question_id) && seen.add(w.question_id)).slice(0, 6);
+
+  const bankIds = latest.map((w: any) => w.question_id).filter((id: string) => UUID_RE.test(id));
+  const bank = new Map<string, any>();
+  if (bankIds.length) {
+    const { data } = await supabaseAdmin.from("question_bank").select("id, statement, options").in("id", bankIds);
+    for (const q of data || []) bank.set(q.id, q);
+  }
+
+  const out = await Promise.all(latest.map(async (w: any) => {
+    let q: any = bank.get(w.question_id) || null;
+    const m = !q && ENEM_ID_RE.exec(w.question_id);
+    if (m) q = await fetchEnemQuestion(m[1], m[2]);
+    if (!q?.statement) return null;
+    return { statement: q.statement, options: q.options || [], correct: w.correct_answer, chosen: w.selected_answer } as LessonMistake;
+  }));
+  return out.filter(Boolean) as LessonMistake[];
+}
+
+function describeMistakes(list: LessonMistake[]) {
+  const cut = (t: string, n: number) => (t.length > n ? t.slice(0, n) + "…" : t);
+  return list.map((m, i) => {
+    const opt = (l: string) => m.options.find((o) => o.letter === l)?.text || "";
+    return `ERRO ${i + 1}
+Enunciado: ${cut(m.statement.replace(/\s+/g, " "), 600)}
+Alternativas: ${m.options.map((o) => `${o.letter}) ${cut(o.text, 140)}`).join(" | ")}
+O aluno marcou ${m.chosen}: ${cut(opt(m.chosen), 200)}
+A correta é ${m.correct}: ${cut(opt(m.correct), 200)}`;
+  }).join("\n\n");
+}
+
 app.post("/api/lesson", async (req, res) => {
   const { area, level, weakTopics, wrongAnswers, topicIndex, serie } = req.body;
   if (!area) return res.status(400).json({ error: "area is required" });
@@ -1322,7 +1638,25 @@ app.post("/api/lesson", async (req, res) => {
   const wrongList = Array.isArray(wrongAnswers)
     ? wrongAnswers.filter((w: any) => w && w.subject).slice(-15).map((w: any) => `${w.subject}${w.topic ? ` → ${w.topic}` : ''}`)
     : [];
-  const personalizacao = (weakList.length > 0 || wrongList.length > 0)
+  // Erros reais (com o texto da questão) vêm do banco; a lista do navegador só
+  // é usada se o banco não tiver nada (ex.: respostas ainda não sincronizadas).
+  const userId = (req as any).user?.id;
+  const mistakes = userId ? await fetchLessonMistakes(userId, area).catch(() => []) : [];
+  const personalizacao = mistakes.length > 0
+    ? `
+
+PERSONALIZAÇÃO — ERROS REAIS DO ALUNO EM ${area.toUpperCase()}:
+Abaixo estão questões que o aluno ERROU. Em cada uma, compare a alternativa que ele marcou com a correta e descubra o raciocínio errado que o levou a ela (conceito confundido, conta errada, leitura apressada, pegadinha).
+
+${describeMistakes(mistakes)}
+
+COMO MONTAR A AULA:
+- Escolha o conceito que mais aparece nesses erros e faça a aula inteira sobre ele.
+- Na introdução, diga ao aluno (sem copiar o enunciado inteiro) que tipo de erro ele vem cometendo.
+- Em commonMistakes, explique exatamente as confusões que levaram às letras que ele marcou e como evitar cada uma.
+- Os exemplos resolvidos devem treinar o mesmo tipo de questão em que ele errou.${weakList.length > 0 ? `
+- Matérias que o aluno marcou como difíceis: ${weakList.join(', ')}` : ''}`
+    : (weakList.length > 0 || wrongList.length > 0)
     ? `\n\nPERSONALIZAÇÃO (ataque esses pontos fracos reais do aluno):\n${weakList.length > 0 ? `- Matérias que o aluno marcou como difíceis: ${weakList.join(', ')}` : ''}\n${wrongList.length > 0 ? `- Erros recentes do aluno:\n  • ${wrongList.join('\n  • ')}` : ''}\nSe algum desses erros for da área ${area}, foque a aula EXATAMENTE no tópico onde ele mais erra. Explique o conceito do zero, mostre onde a confusão costuma acontecer e dê exercício resolvido com passo a passo.`
     : '';
   const serieHint = serie ? `\nSérie do aluno: ${serie} (ajuste a profundidade e as referências à realidade escolar dele).` : '';

@@ -54,6 +54,10 @@
     {
       "path": "/api/retention",
       "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/question-bank/nightly",
+      "schedule": "0 2 * * *"
     }
   ]
 }
