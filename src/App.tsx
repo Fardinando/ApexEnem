@@ -726,6 +726,7 @@ export default function App() {
       />
       <main id="view-pane" tabIndex={-1} className="flex-grow p-4 sm:p-6 md:p-10 lg:p-12 pb-24 lg:pb-12 max-w-7xl mx-auto w-full lg:overflow-y-auto lg:h-screen overflow-x-hidden">
         <Suspense fallback={<ViewSpinner />}>
+          <div key={activeTab} className="animate-view-in">
           {activeTab === 'dashboard' && (
             <DashboardView
               currentUser={currentUser as any}
@@ -805,6 +806,7 @@ export default function App() {
               onUpgrade={() => { window.history.pushState({}, '', '/planos'); setCurrentPath('/planos'); }}
             />
           )}
+          </div>
         </Suspense>
       </main>
       </div>

@@ -92,8 +92,8 @@ export default function Sidebar({ currentUser, activeTab, setActiveTab, onLogout
       {/* === MOBILE: Bottom Sheet "More" Drawer === */}
       {showMoreSheet && (
         <>
-          <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 lg:hidden" onClick={() => setShowMoreSheet(false)} />
-          <div role="dialog" aria-modal="true" aria-label="Mais opções" className="fixed bottom-0 left-0 right-0 z-50 bg-white dark:bg-[#1e293b] rounded-t-3xl border-t border-slate-200 dark:border-slate-800 p-5 pb-10 max-h-[70vh] overflow-y-auto lg:hidden animate-fade-in shadow-2xl" id="mobile-more-sheet">
+          <div className="animate-backdrop-in fixed inset-0 bg-black/40 backdrop-blur-sm z-50 lg:hidden" onClick={() => setShowMoreSheet(false)} />
+          <div role="dialog" aria-modal="true" aria-label="Mais opções" className="animate-sheet-in fixed bottom-0 left-0 right-0 z-50 bg-white dark:bg-[#1e293b] rounded-t-3xl border-t border-slate-200 dark:border-slate-800 p-5 pb-10 max-h-[70vh] overflow-y-auto lg:hidden  shadow-2xl" id="mobile-more-sheet">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2.5">
                 <div className="h-10 w-10 bg-blue-50 text-blue-600 font-bold text-sm dark:bg-blue-950/40 dark:text-blue-400 rounded-xl flex items-center justify-center overflow-hidden">

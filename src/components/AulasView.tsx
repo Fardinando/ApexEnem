@@ -332,11 +332,13 @@ export default function AulasView({ currentUser, wrongAnswers, studentName, stud
           </button>
         </div>
 
+        <div key={tab} className="animate-view-in">
         {tab === 'ia' ? <AulasIA currentUser={currentUser} wrongAnswers={wrongAnswers} /> : (
           <Suspense fallback={<div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-blue-600" aria-label="Carregando videoaulas" /></div>}>
             <VideoaulasView studentName={studentName} studentId={studentId} />
           </Suspense>
         )}
+        </div>
       </div>
     </div>
   );

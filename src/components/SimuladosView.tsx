@@ -1132,8 +1132,8 @@ export default function SimuladosView({ onSaveSimuladoResult, onWrongAnswer, acc
 
         {/* MODAL: CONFIRM FINISH EXAM */}
         {showFinishModal && simulado && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in" id="finish-exam-modal">
-            <div role="dialog" aria-modal="true" aria-label="Finalizar simulado" className="bg-white dark:bg-[#1e293b] p-6 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-md w-full shadow-2xl space-y-5 text-center">
+          <div className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" id="finish-exam-modal">
+            <div role="dialog" aria-modal="true" aria-label="Finalizar simulado" className="animate-dialog-in bg-white dark:bg-[#1e293b] p-6 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-md w-full shadow-2xl space-y-5 text-center">
               <div className="inline-flex p-3.5 bg-amber-50 dark:bg-amber-950/40 text-amber-600 rounded-2xl">
                 <AlertTriangle className="h-7 w-7 text-amber-500" />
               </div>
@@ -1169,8 +1169,8 @@ export default function SimuladosView({ onSaveSimuladoResult, onWrongAnswer, acc
 
         {/* MODAL: CONFIRM CANCEL EXAM */}
         {showCancelModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in" id="cancel-exam-modal">
-            <div role="dialog" aria-modal="true" aria-label="Cancelar simulado" className="bg-white dark:bg-[#1e293b] p-6 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-sm w-full shadow-2xl space-y-5 text-center">
+          <div className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" id="cancel-exam-modal">
+            <div role="dialog" aria-modal="true" aria-label="Cancelar simulado" className="animate-dialog-in bg-white dark:bg-[#1e293b] p-6 rounded-3xl border border-slate-200 dark:border-slate-800 max-w-sm w-full shadow-2xl space-y-5 text-center">
               <div className="inline-flex p-3.5 bg-red-50 dark:bg-red-950/40 text-red-600 rounded-2xl">
                 <X className="h-7 w-7 text-red-500" />
               </div>
@@ -1204,8 +1204,8 @@ export default function SimuladosView({ onSaveSimuladoResult, onWrongAnswer, acc
 
         {/* MODAL: BLOCKED DUE TO CHEATING */}
         {showBlockedModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in" id="blocked-exam-modal">
-            <div role="dialog" aria-modal="true" aria-label="Simulado bloqueado" className="bg-white dark:bg-[#1e293b] p-6 rounded-3xl border border-red-200 dark:border-red-900/40 max-w-md w-full shadow-2xl space-y-5">
+          <div className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" id="blocked-exam-modal">
+            <div role="dialog" aria-modal="true" aria-label="Simulado bloqueado" className="animate-dialog-in bg-white dark:bg-[#1e293b] p-6 rounded-3xl border border-red-200 dark:border-red-900/40 max-w-md w-full shadow-2xl space-y-5">
               <div className="text-center space-y-2">
                 <div className="inline-flex p-3.5 bg-red-50 dark:bg-red-950/40 rounded-2xl">
                   <ShieldAlert className="h-7 w-7 text-red-500" />

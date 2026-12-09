@@ -554,8 +554,8 @@ export default function ConfiguracoesView({
 
         {/* Reset Account Modal */}
         {showResetModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={() => setShowResetModal(false)}>
-            <div role="dialog" aria-modal="true" aria-label="Zerar progresso" className="bg-white dark:bg-[#1e293b] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 w-full max-w-md space-y-4" onClick={(e) => e.stopPropagation()}>
+          <div className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={() => setShowResetModal(false)}>
+            <div role="dialog" aria-modal="true" aria-label="Zerar progresso" className="animate-dialog-in bg-white dark:bg-[#1e293b] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 w-full max-w-md space-y-4" onClick={(e) => e.stopPropagation()}>
               <div className="flex items-center gap-3">
                 <div className="p-2 bg-amber-100 dark:bg-amber-950/30 rounded-xl">
                   <AlertTriangle className="h-5 w-5 text-amber-600" />
@@ -637,8 +637,8 @@ export default function ConfiguracoesView({
 
         {/* Delete Account Modal - 3 Step Process */}
         {showDeleteModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={() => setShowDeleteModal(false)}>
-            <div role="dialog" aria-modal="true" aria-label="Excluir conta" className="bg-white dark:bg-[#1e293b] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 w-full max-w-md space-y-4" onClick={(e) => e.stopPropagation()}>
+          <div className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={() => setShowDeleteModal(false)}>
+            <div role="dialog" aria-modal="true" aria-label="Excluir conta" className="animate-dialog-in bg-white dark:bg-[#1e293b] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 w-full max-w-md space-y-4" onClick={(e) => e.stopPropagation()}>
               <div className="flex items-center gap-3">
                 <div className="p-2 bg-red-100 dark:bg-red-950/30 rounded-xl">
                   <Trash2 className="h-5 w-5 text-red-600" />

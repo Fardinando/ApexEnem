@@ -182,11 +182,11 @@ export default function VideoaulasView({ studentName, studentId }: Props) {
   }, [videos, query]);
 
   if (selected) {
-    return <Player video={selected} studentName={studentName} studentId={studentId} onBack={() => setSelected(null)} />;
+    return <div className="animate-view-in"><Player video={selected} studentName={studentName} studentId={studentId} onBack={() => setSelected(null)} /></div>;
   }
 
   return (
-    <section aria-labelledby="videoaulas-titulo" className="space-y-6">
+    <section aria-labelledby="videoaulas-titulo" className="animate-view-in space-y-6">
       <div>
         <h2 id="videoaulas-titulo" className="text-xl font-bold text-slate-900 dark:text-white">Videoaulas dos professores</h2>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Aulas gravadas por professores, com legendas em português</p>

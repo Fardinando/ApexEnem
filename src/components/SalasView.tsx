@@ -453,9 +453,9 @@ function ModalRanking({
   const podium = [ranking[1], ranking[0], ranking[2]].filter(Boolean);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={onClose}>
+    <div className="animate-backdrop-in fixed inset-0 z-50 bg-black/60 backdrop-blur flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={onClose}>
       <div role="dialog" aria-modal="true"
-        className="w-full max-w-2xl bg-white dark:bg-[#1e293b] sm:rounded-3xl rounded-t-3xl overflow-hidden shadow-2xl max-h-[92vh] flex flex-col"
+        className="animate-dialog-in w-full max-w-2xl bg-white dark:bg-[#1e293b] sm:rounded-3xl rounded-t-3xl overflow-hidden shadow-2xl max-h-[92vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header com gradient */}

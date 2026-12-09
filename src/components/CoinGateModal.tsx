@@ -11,8 +11,8 @@ export default function CoinGateModal({ open, cost, feature, onClose }: { open: 
   return (
     <>
       <div className="fixed inset-0 z-[105] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Moedas insuficientes">
-        <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-        <div role="dialog" aria-modal="true" className="relative w-full max-w-sm bg-white dark:bg-[#1e293b] rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl p-6 text-center">
+        <div className="animate-backdrop-in absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
+        <div role="dialog" aria-modal="true" className="animate-dialog-in relative w-full max-w-sm bg-white dark:bg-[#1e293b] rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl p-6 text-center">
           <button type="button" onClick={onClose} className="absolute top-3 right-3 p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg cursor-pointer" aria-label="Fechar">
             <X className="h-4 w-4" aria-hidden="true" />
           </button>

@@ -2467,8 +2467,8 @@ export default function AprendizadoView({
       </div>
 
       {adGateActive && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div role="dialog" aria-modal="true" className="bg-white dark:bg-[#1e293b] rounded-3xl border border-slate-200 dark:border-slate-800 p-8 shadow-2xl max-w-md w-full space-y-6 animate-fade-in">
+        <div className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+          <div role="dialog" aria-modal="true" className="animate-dialog-in bg-white dark:bg-[#1e293b] rounded-3xl border border-slate-200 dark:border-slate-800 p-8 shadow-2xl max-w-md w-full space-y-6 ">
             <div className="text-center space-y-3">
               <span className="text-5xl block animate-bounce">🐐</span>
               <h3 className="font-display font-black text-lg text-slate-800 dark:text-slate-100">

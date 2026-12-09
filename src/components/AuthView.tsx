@@ -632,8 +632,8 @@ export default function AuthView({ onSuccess, defaultTab, onBack }: AuthViewProp
         </>
       )}
       {showBetaRequest && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={() => setShowBetaRequest(false)}>
-          <div role="dialog" aria-modal="true" aria-label="Pedir acesso ao beta" className="bg-white dark:bg-[#1e293b] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-8 max-w-md w-full space-y-5 animate-fade-in" onClick={e => e.stopPropagation()}>
+        <div className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={() => setShowBetaRequest(false)}>
+          <div role="dialog" aria-modal="true" aria-label="Pedir acesso ao beta" className="animate-dialog-in bg-white dark:bg-[#1e293b] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-8 max-w-md w-full space-y-5 " onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between">
               <h3 className="font-display font-extrabold text-lg text-slate-800 dark:text-slate-100">Solicitar Acesso Beta</h3>
               <button aria-label="Fechar" type="button" onClick={() => { setShowBetaRequest(false); setBetaRequestSent(false); }} className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"><X className="h-4 w-4 text-slate-400" /></button>
