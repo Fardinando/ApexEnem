@@ -57,7 +57,7 @@ Primeiro um teste com 2 vídeos:
 python preparar_videos.py --pasta "E:\ApexEnem" --saida "D:\apexenem-hls" --limite 2
 ```
 
-Abra o ApexEnem, vá em **Videoaulas** e confira se as duas aulas tocam com legenda e marca d'água. Se estiver tudo certo, rode tudo:
+Abra o ApexEnem, vá em **Aulas → Professores (vídeo)** e confira se as duas aulas tocam com legenda e marca d'água. Se estiver tudo certo, rode tudo:
 
 ```powershell
 python preparar_videos.py --pasta "E:\ApexEnem" --saida "D:\apexenem-hls"

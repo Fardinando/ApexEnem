@@ -1,5 +1,8 @@
-import React, { useState } from 'react';
-import { PlayCircle, Sparkles, Loader2, Clock, Lightbulb, Film, Lock, AlertCircle, BookOpen, Zap, ArrowRight, Target } from 'lucide-react';
+import React, { Suspense, lazy, useState } from 'react';
+
+// Player com hls.js: carrega só quando o aluno abre a aba Professores.
+const VideoaulasView = lazy(() => import('./VideoaulasView'));
+import { PlayCircle, Sparkles, Loader2, Lightbulb, Film, AlertCircle, BookOpen, Zap, ArrowRight, Target } from 'lucide-react';
 import { useCoinGate } from '../lib/useCoinGate';
 import { addCoins, getFeatureCost } from '../lib/coins';
 import CoinGateModal from './CoinGateModal';
@@ -8,6 +11,8 @@ import { trackLessonCompleted } from '../lib/salasTracking';
 interface AulasViewProps {
   currentUser: { name: string; id?: string; hardSubjects?: string[]; serie?: string };
   wrongAnswers?: { subject: string; topic?: string; method?: string }[];
+  studentName: string;
+  studentId: string;
 }
 
 type Area = 'Matemática' | 'Linguagens' | 'Humanas' | 'Natureza' | 'Redação';
@@ -290,25 +295,7 @@ function AulasIA({ currentUser, wrongAnswers }: { currentUser: AulasViewProps['c
   );
 }
 
-function AulasProfessores({ currentUser }: { currentUser: { name: string; id?: string } }) {
-  return (
-    <div className="rounded-3xl border-2 border-dashed border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1e293b] p-10 sm:p-14 text-center">
-      <div className="mx-auto mb-5 p-4 bg-blue-50 dark:bg-blue-950/30 text-blue-600 dark:text-blue-400 rounded-2xl w-fit">
-        <Clock className="h-10 w-10" aria-hidden="true" />
-      </div>
-      <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight mb-3">Videoaulas em preparação</h2>
-      <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed mb-6">
-        Os professores do ApexEnem estão gravando conteúdo original. Enquanto isso, você pode gerar aulas em texto na aba IA.
-      </p>
-      <div className="inline-flex items-center gap-2 px-4 py-2 bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-500 dark:text-slate-400">
-        <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-        Vídeos sem download + marca d'água: {currentUser.name} ({(currentUser.id || '').slice(0, 8)})
-      </div>
-    </div>
-  );
-}
-
-export default function AulasView({ currentUser, wrongAnswers }: AulasViewProps) {
+export default function AulasView({ currentUser, wrongAnswers, studentName, studentId }: AulasViewProps) {
   const [tab, setTab] = useState<Tab>('ia');
 
   return (
@@ -345,7 +332,11 @@ export default function AulasView({ currentUser, wrongAnswers }: AulasViewProps)
           </button>
         </div>
 
-        {tab === 'ia' ? <AulasIA currentUser={currentUser} wrongAnswers={wrongAnswers} /> : <AulasProfessores currentUser={currentUser} />}
+        {tab === 'ia' ? <AulasIA currentUser={currentUser} wrongAnswers={wrongAnswers} /> : (
+          <Suspense fallback={<div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-blue-600" aria-label="Carregando videoaulas" /></div>}>
+            <VideoaulasView studentName={studentName} studentId={studentId} />
+          </Suspense>
+        )}
       </div>
     </div>
   );

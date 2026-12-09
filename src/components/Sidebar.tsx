@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   LayoutDashboard, FileText, HelpCircle, BookOpen,
   Settings, Flame, LogOut, Target, Sun, Moon, X, Plus, User, Zap,
-  GraduationCap, Coins, Crown, Library, PlayCircle, Clapperboard, Users
+  GraduationCap, Coins, Crown, Library, PlayCircle, Users
 } from 'lucide-react';
 import { UserProfile, PlanId } from '../types';
 import { getLevelFromXp, getLevelTitle, type GamificationStats } from '../lib/gamification';
@@ -24,7 +24,6 @@ const MAIN_TABS = [
   { id: 'dashboard', label: 'Início', icon: LayoutDashboard },
   { id: 'redacao', label: 'Redação', icon: FileText },
   { id: 'aulas', label: 'Aulas', icon: PlayCircle },
-  { id: 'videoaulas', label: 'Videoaulas', icon: Clapperboard },
   { id: 'simulados', label: 'Simulados', icon: BookOpen },
   { id: 'perguntas', label: 'Questões IA', icon: HelpCircle },
 ];
@@ -58,7 +57,7 @@ export default function Sidebar({ currentUser, activeTab, setActiveTab, onLogout
       {/* === MOBILE: Bottom Tab Bar === */}
       <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-white dark:bg-[#1e293b] border-t border-slate-200 dark:border-slate-800 px-1 safe-area-bottom" id="mobile-bottom-nav" aria-label="Navegação principal">
         <div className="flex items-center justify-around">
-          {MAIN_TABS.filter((t) => t.id !== 'videoaulas').map((item) => {
+          {MAIN_TABS.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
             return (
@@ -126,9 +125,6 @@ export default function Sidebar({ currentUser, activeTab, setActiveTab, onLogout
             </div>
 
             <div className="space-y-1 border-t border-slate-200 dark:border-slate-800 pt-4">
-              <button type="button" onClick={() => { setActiveTab('videoaulas'); setShowMoreSheet(false); }} className="w-full py-3 px-4 rounded-xl text-left text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#0f172a] flex items-center gap-3 transition cursor-pointer">
-                <Clapperboard aria-hidden="true" className="h-4.5 w-4.5" /> Videoaulas
-              </button>
               {hasTeacher && (
                 <button type="button" onClick={() => { setActiveTab('teacher'); setShowMoreSheet(false); }} className="w-full py-3 px-4 rounded-xl text-left text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#0f172a] flex items-center gap-3 transition cursor-pointer">
                   <GraduationCap className="h-4.5 w-4.5" /> Professor IA

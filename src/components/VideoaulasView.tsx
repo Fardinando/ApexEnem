@@ -188,7 +188,7 @@ export default function VideoaulasView({ studentName, studentId }: Props) {
   return (
     <section aria-labelledby="videoaulas-titulo" className="space-y-6">
       <div>
-        <h1 id="videoaulas-titulo" className="text-2xl font-bold text-slate-900 dark:text-white">Videoaulas</h1>
+        <h2 id="videoaulas-titulo" className="text-xl font-bold text-slate-900 dark:text-white">Videoaulas dos professores</h2>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Aulas gravadas por professores, com legendas em português</p>
       </div>
 
@@ -216,7 +216,7 @@ export default function VideoaulasView({ studentName, studentId }: Props) {
 
       {groups.map(([area, list]) => (
         <div key={area} className="space-y-3">
-          <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100">{area}</h2>
+          <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-100">{area}</h3>
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {list.map((v) => (
               <li key={v.id}>
