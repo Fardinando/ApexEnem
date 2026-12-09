@@ -216,7 +216,7 @@ export default function PerfilView({
             )}
           </div>
           <div className="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 w-full">
-            <div className="flex justify-between text-[9px] font-mono text-slate-400 mb-1">
+            <div className="flex justify-between text-[10px] font-mono text-slate-400 mb-1">
               <span>{levelInfo.currentXp} XP</span>
               <span>{levelInfo.nextThreshold} XP</span>
             </div>
@@ -226,7 +226,7 @@ export default function PerfilView({
                 style={{ width: `${levelInfo.progress}%` }}
               />
             </div>
-            <p className="text-[9px] text-slate-400 mt-1 font-mono">Progresso para próximo nível</p>
+            <p className="text-[10px] text-slate-400 mt-1 font-mono">Progresso para próximo nível</p>
           </div>
           <div className="absolute -top-6 -right-6 w-20 h-20 bg-blue-500/10 blur-2xl rounded-full"></div>
         </div>
@@ -245,7 +245,7 @@ export default function PerfilView({
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-3 bg-slate-50/50 dark:bg-[#0f172a]/30 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 z-10">
                 <BarChart2 className="h-6 w-6 text-purple-500/65 mb-1.5" />
                 <p className="text-[11px] font-bold text-slate-700 dark:text-slate-350">Radar vazio</p>
-                <p className="text-[9px] text-slate-400 max-w-xs mt-0.5 leading-relaxed">Envie uma redação para mapear seu gráfico de competências.</p>
+                <p className="text-[10px] text-slate-400 max-w-xs mt-0.5 leading-relaxed">Envie uma redação para mapear seu gráfico de competências.</p>
               </div>
             )}
             <svg width="260" height="245" overflow="visible" className="text-blue-500 dark:text-blue-400">
@@ -299,7 +299,7 @@ export default function PerfilView({
                     x={pos.dx}
                     y={pos.dy}
                     textAnchor={pos.anchor}
-                    className="text-[9px] font-mono fill-slate-500 dark:fill-slate-400 font-semibold"
+                    className="text-[10px] font-mono fill-slate-500 dark:fill-slate-400 font-semibold"
                   >
                     {pos.text} ({compValues[i]})
                   </text>
@@ -376,7 +376,7 @@ export default function PerfilView({
                             style={{ width: `${data.avgScore}%` }}
                           />
                         </div>
-                        <p className="text-[9px] text-emerald-500/70">{data.count} simulado{data.count > 1 ? 's' : ''}</p>
+                        <p className="text-[10px] text-emerald-500/70">{data.count} simulado{data.count > 1 ? 's' : ''}</p>
                       </div>
                     ))}
                   </div>
@@ -407,7 +407,7 @@ export default function PerfilView({
                             style={{ width: `${data.avgScore}%` }}
                           />
                         </div>
-                        <p className="text-[9px] text-red-500/70">{data.count} simulado{data.count > 1 ? 's' : ''}</p>
+                        <p className="text-[10px] text-red-500/70">{data.count} simulado{data.count > 1 ? 's' : ''}</p>
                       </div>
                     ))}
                   </div>
@@ -453,7 +453,7 @@ export default function PerfilView({
                         <p className="font-display font-bold text-xs text-slate-800 dark:text-slate-100">
                           {log.title}
                         </p>
-                        <span className="text-[9px] text-slate-400 font-mono flex-shrink-0">
+                        <span className="text-[10px] text-slate-400 font-mono flex-shrink-0">
                           {log.timeAgo}
                         </span>
                       </div>
@@ -501,8 +501,8 @@ export default function PerfilView({
                     <div className="flex justify-between items-center">
                       <span className="text-[10px] font-mono text-slate-500 uppercase font-bold">{subject}</span>
                       <div className="flex items-center gap-2">
-                        <span className="text-[9px] text-slate-400">{total} resp.</span>
-                        {!reliable && <span className="text-[8px] px-1.5 py-0.5 bg-yellow-100 dark:bg-yellow-900/30 text-yellow-600 dark:text-yellow-400 rounded font-bold">Em progresso</span>}
+                        <span className="text-[10px] text-slate-400">{total} resp.</span>
+                        {!reliable && <span className="text-[10px] px-1.5 py-0.5 bg-yellow-100 dark:bg-yellow-900/30 text-yellow-600 dark:text-yellow-400 rounded font-bold">Em progresso</span>}
                       </div>
                     </div>
                     <div className="flex items-center gap-3">
@@ -512,7 +512,7 @@ export default function PerfilView({
                       <span className="text-sm font-display font-black w-14 text-right" style={{ color }}>{score}</span>
                     </div>
                     <div className="flex justify-between items-center">
-                      <span className="text-[9px] font-bold" style={{ color }}>{label}</span>
+                      <span className="text-[10px] font-bold" style={{ color }}>{label}</span>
                     </div>
                   </div>
                 );
@@ -631,7 +631,7 @@ export default function PerfilView({
                   }`}
                 >
                   <span className="text-xl">{unlocked ? ach.icon : '🔒'}</span>
-                  <p className="text-[9px] font-bold text-slate-700 dark:text-slate-200 leading-tight">{ach.title}</p>
+                  <p className="text-[10px] font-bold text-slate-700 dark:text-slate-200 leading-tight">{ach.title}</p>
                 </div>
               );
             })}

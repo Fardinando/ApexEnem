@@ -117,7 +117,7 @@ export default function PublicLayout({
         <div className="max-w-6xl mx-auto px-4">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mb-10">
             <div className="col-span-2 md:col-span-1">
-              <button type="button" onClick={() => go('/')} className="flex items-center gap-2 mb-3 cursor-pointer">
+              <button aria-label="Voltar para a página inicial" type="button" onClick={() => go('/')} className="flex items-center gap-2 mb-3 cursor-pointer">
                 <Logo variant="favicon-a" className="h-6 w-auto" />
               </button>
               <p className="text-xs text-slate-400 leading-relaxed">

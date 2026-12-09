@@ -98,7 +98,7 @@ export default function RefundPolicyPage({
     <div className="min-h-screen bg-white dark:bg-[#0a0814] text-slate-800 dark:text-slate-100">
       <header className="fixed top-0 left-0 right-0 z-50 bg-white/80 dark:bg-[#0a0814]/80 backdrop-blur-xl border-b border-slate-100 dark:border-slate-800">
         <div className="max-w-4xl mx-auto px-4 h-16 flex items-center justify-between">
-          <button type="button" onClick={onBack} className="flex items-center gap-2.5 cursor-pointer">
+          <button aria-label="Voltar para a página inicial" type="button" onClick={onBack} className="flex items-center gap-2.5 cursor-pointer">
             <Logo variant="favicon-a" className="h-7 w-auto" />
           </button>
           <div className="flex items-center gap-3">

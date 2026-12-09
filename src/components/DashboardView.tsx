@@ -181,7 +181,7 @@ export default function DashboardView({
               <span className="text-4xl font-extrabold font-display text-white drop-shadow-[0_2px_5px_rgba(0,0,0,0.55)] flex items-center justify-center leading-none">
                 {currentUser.streak || 1}
               </span>
-              <span className="text-[9px] uppercase tracking-wider font-mono font-black text-amber-50 drop-shadow-sm leading-none mt-0.5 block">
+              <span className="text-[10px] uppercase tracking-wider font-mono font-black text-amber-50 drop-shadow-sm leading-none mt-0.5 block">
                 Dias
               </span>
             </div>
@@ -196,7 +196,7 @@ export default function DashboardView({
             </p>
             {/* XP Progress Bar */}
             <div className="mt-2">
-              <div className="flex justify-between text-[9px] font-mono text-amber-100 mb-0.5">
+              <div className="flex justify-between text-[10px] font-mono text-amber-100 mb-0.5">
                 <span>{levelInfo.currentXp} XP</span>
                 <span>{levelInfo.nextThreshold} XP</span>
               </div>
@@ -279,7 +279,7 @@ export default function DashboardView({
                 <Target className="h-4.5 w-4.5 text-blue-500" />
                 <h3 className="font-display font-extrabold text-slate-800 dark:text-slate-100 text-sm">Nota TRI</h3>
               </div>
-              <span className="text-[9px] px-2 py-0.5 bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 rounded font-mono font-bold">Escala ENEM</span>
+              <span className="text-[10px] px-2 py-0.5 bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 rounded font-mono font-bold">Escala ENEM</span>
             </div>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               {['Matemática', 'Humanas', 'Natureza', 'Linguagens'].map(subject => {
@@ -290,10 +290,10 @@ export default function DashboardView({
                 const color = thetaToColor(theta);
                 return (
                   <div key={subject} className="p-3 bg-slate-50 dark:bg-[#0f172a]/60 border border-slate-200/60 dark:border-slate-800/60 rounded-xl text-center space-y-1">
-                    <span className="text-[9px] font-mono text-slate-400 uppercase font-bold block">{subject}</span>
+                    <span className="text-[10px] font-mono text-slate-400 uppercase font-bold block">{subject}</span>
                     <span className="text-xl font-display font-black block" style={{ color }}>{score}</span>
-                    <span className="text-[8px] block" style={{ color }}>{thetaToLabel(theta)}</span>
-                    {!reliable && <span className="text-[7px] text-yellow-500 block">{total} resp.</span>}
+                    <span className="text-[10px] block" style={{ color }}>{thetaToLabel(theta)}</span>
+                    {!reliable && <span className="text-[10px] text-yellow-500 block">{total} resp.</span>}
                   </div>
                 );
               })}
@@ -345,10 +345,10 @@ export default function DashboardView({
                 <line x1="30" y1="135" x2="480" y2="135" stroke="currentColor" strokeOpacity="0.1" />
 
                 {/* Grid labels */}
-                <text x="5" y="34" className="text-[8px] font-mono fill-slate-400">1000</text>
-                <text x="5" y="69" className="text-[8px] font-mono fill-slate-400">750</text>
-                <text x="5" y="104" className="text-[8px] font-mono fill-slate-400">500</text>
-                <text x="5" y="139" className="text-[8px] font-mono fill-slate-400">250</text>
+                <text x="5" y="34" className="text-[10px] font-mono fill-slate-400">1000</text>
+                <text x="5" y="69" className="text-[10px] font-mono fill-slate-400">750</text>
+                <text x="5" y="104" className="text-[10px] font-mono fill-slate-400">500</text>
+                <text x="5" y="139" className="text-[10px] font-mono fill-slate-400">250</text>
 
                 {/* Spline Path Drawing */}
                 {(() => {
@@ -429,7 +429,7 @@ export default function DashboardView({
                           x={p.x}
                           y="152"
                           textAnchor="middle"
-                          className="text-[8px] font-mono fill-slate-450"
+                          className="text-[10px] font-mono fill-slate-450"
                         >
                           {essayLabels[idx]}
                         </text>
@@ -457,7 +457,7 @@ export default function DashboardView({
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-3 bg-slate-50/50 dark:bg-[#0f172a]/30 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 z-10">
                 <BarChart2 className="h-6 w-6 text-purple-500/65 mb-1.5" />
                 <p className="text-[11px] font-bold text-slate-705 dark:text-slate-350">Radar vazio</p>
-                <p className="text-[9px] text-slate-400 max-w-xs mt-0.5 leading-relaxed">Sua primeira correção de redação mapeará o gráfico poligonal aqui em tempo real.</p>
+                <p className="text-[10px] text-slate-400 max-w-xs mt-0.5 leading-relaxed">Sua primeira correção de redação mapeará o gráfico poligonal aqui em tempo real.</p>
               </div>
             )}
             <svg width="260" height="245" overflow="visible" className="text-blue-500 dark:text-blue-400">
@@ -516,7 +516,7 @@ export default function DashboardView({
                     x={pos.dx}
                     y={pos.dy}
                     textAnchor={pos.anchor}
-                    className="text-[9px] font-mono fill-slate-500 dark:fill-slate-400 font-semibold"
+                    className="text-[10px] font-mono fill-slate-500 dark:fill-slate-400 font-semibold"
                   >
                     {pos.text} ({compValues[i]})
                   </text>
@@ -573,7 +573,7 @@ export default function DashboardView({
                         <p className="font-display font-bold text-xs text-slate-800 dark:text-slate-100">
                           {log.title}
                         </p>
-                        <span className="text-[9px] text-slate-400 font-mono flex-shrink-0">
+                        <span className="text-[10px] text-slate-400 font-mono flex-shrink-0">
                           {log.timeAgo}
                         </span>
                       </div>
@@ -682,7 +682,7 @@ export default function DashboardView({
                 >
                   <span className="text-xl">{unlocked ? ach.icon : '🔒'}</span>
                   <p className="text-[10px] font-bold text-slate-700 dark:text-slate-200 leading-tight">{ach.title}</p>
-                  <p className="text-[8px] text-slate-400 dark:text-slate-500 leading-tight">{ach.description}</p>
+                  <p className="text-[10px] text-slate-400 dark:text-slate-500 leading-tight">{ach.description}</p>
                 </div>
               );
             })}
@@ -737,7 +737,7 @@ export default function DashboardView({
                         style={{ width: `${data.avgScore}%` }}
                       />
                     </div>
-                    <p className="text-[9px] text-slate-400">{data.count} simulado{data.count > 1 ? 's' : ''}</p>
+                    <p className="text-[10px] text-slate-400">{data.count} simulado{data.count > 1 ? 's' : ''}</p>
                   </div>
                 );
               })}
@@ -784,7 +784,7 @@ export default function DashboardView({
                       <p className="text-[10px] text-slate-400 mt-0.5">{essay.date}</p>
                       <div className="flex gap-1.5 mt-1.5 flex-wrap">
                         {essay.competencies?.map((comp) => (
-                          <span key={comp.id} className="text-[9px] px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 rounded font-mono">
+                          <span key={comp.id} className="text-[10px] px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 rounded font-mono">
                             C{comp.id}: {comp.score}
                           </span>
                         ))}
@@ -792,10 +792,10 @@ export default function DashboardView({
                     </div>
                     <div className="text-right flex-shrink-0">
                       {essay.strengths && essay.strengths.length > 0 && (
-                        <span className="text-[9px] text-emerald-500 block">{essay.strengths.length} ponto{essay.strengths.length > 1 ? 's' : ''} forte{essay.strengths.length > 1 ? 's' : ''}</span>
+                        <span className="text-[10px] text-emerald-500 block">{essay.strengths.length} ponto{essay.strengths.length > 1 ? 's' : ''} forte{essay.strengths.length > 1 ? 's' : ''}</span>
                       )}
                       {essay.weaknesses && essay.weaknesses.length > 0 && (
-                        <span className="text-[9px] text-red-400 block">{essay.weaknesses.length} melhoria{essay.weaknesses.length > 1 ? 's' : ''}</span>
+                        <span className="text-[10px] text-red-400 block">{essay.weaknesses.length} melhoria{essay.weaknesses.length > 1 ? 's' : ''}</span>
                       )}
                     </div>
                   </div>

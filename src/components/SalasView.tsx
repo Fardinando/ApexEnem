@@ -85,7 +85,7 @@ function MedalhaBadge({ pos }: { pos: number }) {
 }
 
 function MembroAvatar({ name, size = 'md' }: { name: string; size?: 'sm' | 'md' | 'lg' }) {
-  const dim = size === 'sm' ? 'w-6 h-6 text-[9px]' : size === 'lg' ? 'w-14 h-14 text-lg' : 'w-9 h-9 text-xs';
+  const dim = size === 'sm' ? 'w-6 h-6 text-[10px]' : size === 'lg' ? 'w-14 h-14 text-lg' : 'w-9 h-9 text-xs';
   const grad = pickGradient(name);
   return (
     <div className={`${dim} rounded-full flex items-center justify-center font-black text-white shadow bg-gradient-to-br ${grad} ring-2 ring-white dark:ring-[#0f172a]`}>
@@ -256,7 +256,7 @@ export default function SalasView({ currentUser }: { currentUser: { name: string
             {showCreate && (
               <form onSubmit={criar} className="space-y-3">
                 <h3 className="font-bold text-sm mb-1 flex items-center gap-2"><Plus className="h-4 w-4 text-blue-600" /> Criar nova sala</h3>
-                <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Nome da sala (ex.: Turma 3ºC)" className="w-full px-3 py-2.5 bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500" maxLength={60} />
+                <input aria-label="Nome da sala" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Nome da sala (ex.: Turma 3ºC)" className="w-full px-3 py-2.5 bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500" maxLength={60} />
                 <div className="flex items-center justify-between gap-3 p-3 bg-slate-50 dark:bg-[#0f172a] rounded-xl">
                   <label htmlFor="sala-max" className="text-xs text-slate-600 dark:text-slate-300">Máximo de membros</label>
                   <select id="sala-max" value={maxMembers} onChange={(e) => setMaxMembers(Number(e.target.value))} className="px-3 py-1.5 bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-bold cursor-pointer">
@@ -272,7 +272,7 @@ export default function SalasView({ currentUser }: { currentUser: { name: string
             {showJoin && (
               <form onSubmit={entrar} className="space-y-3">
                 <h3 className="font-bold text-sm mb-1 flex items-center gap-2"><LogIn className="h-4 w-4 text-blue-600" /> Entrar com código</h3>
-                <input value={joinCode} onChange={(e) => setJoinCode(e.target.value.toUpperCase().replace(/\s/g, ''))} placeholder="CÓDIGO" maxLength={10} className="w-full px-3 py-3 bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 rounded-xl text-xl font-mono text-center tracking-[0.6em] font-black focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500" autoFocus />
+                <input aria-label="Código da sala" value={joinCode} onChange={(e) => setJoinCode(e.target.value.toUpperCase().replace(/\s/g, ''))} placeholder="CÓDIGO" maxLength={10} className="w-full px-3 py-3 bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 rounded-xl text-xl font-mono text-center tracking-[0.6em] font-black focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500" autoFocus />
                 <div className="flex gap-2">
                   <button type="submit" disabled={enviando || joinCode.trim().length < 4} className="flex-1 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-bold rounded-xl cursor-pointer flex items-center justify-center gap-2">{enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <><ArrowUpRight className="h-4 w-4" />Entrar</>}</button>
                   <button type="button" onClick={() => { setShowJoin(false); setErro(null); }} className="px-4 py-2.5 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">Cancelar</button>
@@ -317,7 +317,7 @@ export default function SalasView({ currentUser }: { currentUser: { name: string
                         <p className="text-[10px] font-mono text-white/80 tracking-[0.3em]">#{s.code}</p>
                       </div>
                       {isOwner && (
-                        <span className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 bg-white/25 backdrop-blur rounded-full text-[9px] font-black text-white uppercase tracking-wider">
+                        <span className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 bg-white/25 backdrop-blur rounded-full text-[10px] font-black text-white uppercase tracking-wider">
                           <Crown className="h-3 w-3" aria-hidden="true" /> Dono
                         </span>
                       )}
@@ -360,7 +360,7 @@ export default function SalasView({ currentUser }: { currentUser: { name: string
                           </div>
                         ))}
                         {ranking.length > 5 && (
-                          <div className="w-6 h-6 rounded-full bg-slate-200 dark:bg-slate-700 ring-2 ring-white dark:ring-[#0f172a] flex items-center justify-center text-[9px] font-bold text-slate-500 dark:text-slate-300">
+                          <div className="w-6 h-6 rounded-full bg-slate-200 dark:bg-slate-700 ring-2 ring-white dark:ring-[#0f172a] flex items-center justify-center text-[10px] font-bold text-slate-500 dark:text-slate-300">
                             +{ranking.length - 5}
                           </div>
                         )}
@@ -422,7 +422,7 @@ function MiniStat({ icon: Icon, value, label }: { icon: any; value: string | num
     <div className="rounded-xl bg-slate-50 dark:bg-[#0f172a] px-2 py-2">
       <Icon className="h-3.5 w-3.5 text-slate-400 mx-auto mb-0.5" aria-hidden="true" />
       <p className="text-sm font-black text-slate-700 dark:text-slate-200 leading-none">{value}</p>
-      <p className="text-[9px] font-mono uppercase text-slate-400 mt-0.5">{label}</p>
+      <p className="text-[10px] font-mono uppercase text-slate-400 mt-0.5">{label}</p>
     </div>
   );
 }
@@ -454,7 +454,7 @@ function ModalRanking({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={onClose}>
-      <div
+      <div role="dialog" aria-modal="true"
         className="w-full max-w-2xl bg-white dark:bg-[#1e293b] sm:rounded-3xl rounded-t-3xl overflow-hidden shadow-2xl max-h-[92vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
@@ -465,7 +465,7 @@ function ModalRanking({
             <XIcon className="h-5 w-5" />
           </button>
           <div className="relative">
-            <div className="inline-flex items-center gap-1 px-2 py-0.5 bg-white/25 rounded-full text-[9px] font-black uppercase tracking-wider mb-2">
+            <div className="inline-flex items-center gap-1 px-2 py-0.5 bg-white/25 rounded-full text-[10px] font-black uppercase tracking-wider mb-2">
               <Hash className="h-2.5 w-2.5" aria-hidden="true" />{sala.code}
               <button type="button" onClick={() => onCopy(sala.code)} className="ml-1 text-white/80 hover:text-white cursor-pointer" aria-label="Copiar código">
                 {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
@@ -515,7 +515,7 @@ function ModalRanking({
                       <span className="shrink-0 w-7 text-center font-black text-sm text-slate-400">#{r.position}</span>
                       <MembroAvatar name={r.name} size="sm" />
                       <div className="flex-1 min-w-0">
-                        <p className={`text-sm font-bold truncate ${r.is_me ? 'text-blue-700 dark:text-blue-300' : ''}`}>{r.name}{r.is_me && <span className="ml-1 text-[9px] font-mono text-blue-500">VOCÊ</span>}</p>
+                        <p className={`text-sm font-bold truncate ${r.is_me ? 'text-blue-700 dark:text-blue-300' : ''}`}>{r.name}{r.is_me && <span className="ml-1 text-[10px] font-mono text-blue-500">VOCÊ</span>}</p>
                       </div>
                       <span className="font-black text-sm text-slate-600 dark:text-slate-300 shrink-0">{r.xp_sala.toLocaleString('pt-BR')} XP</span>
                     </div>
@@ -627,7 +627,7 @@ function WeekRanking({ list, metric }: { list: Ranking[]; metric: 'xp' | 'essay'
               <span className="shrink-0 w-7 text-center font-black text-sm text-slate-400">{i + 1}º</span>
               <MembroAvatar name={r.name} size="sm" />
               <div className="flex-1 min-w-0">
-                <p className={`text-sm font-bold truncate ${r.is_me ? 'text-blue-700 dark:text-blue-300' : ''}`}>{r.name}{r.is_me && <span className="ml-1 text-[9px] font-mono text-blue-500">VOCÊ</span>}</p>
+                <p className={`text-sm font-bold truncate ${r.is_me ? 'text-blue-700 dark:text-blue-300' : ''}`}>{r.name}{r.is_me && <span className="ml-1 text-[10px] font-mono text-blue-500">VOCÊ</span>}</p>
               </div>
               <span className="font-black text-sm text-slate-700 dark:text-slate-200 shrink-0 whitespace-nowrap">
                 {v.toLocaleString('pt-BR')} {unit}
@@ -643,7 +643,7 @@ function WeekRanking({ list, metric }: { list: Ranking[]; metric: 'xp' | 'essay'
 function InsightCard({ icon: Icon, label, value }: { icon: any; label: string; value: string | number }) {
   return (
     <div className="rounded-2xl bg-gradient-to-br from-slate-50 to-slate-100 dark:from-[#0f172a] dark:to-[#1e293b] border border-slate-200 dark:border-slate-800 p-3">
-      <div className="flex items-center gap-1.5 text-[9px] font-mono uppercase tracking-wider text-slate-400 mb-1">
+      <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1">
         <Icon className="h-3 w-3" aria-hidden="true" /> {label}
       </div>
       <p className="text-base sm:text-lg font-black text-slate-700 dark:text-slate-200">{value}</p>

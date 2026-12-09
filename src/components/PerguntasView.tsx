@@ -441,7 +441,7 @@ export default function PerguntasView({ onWrongAnswer, hardSubjects = [], triPro
                   {APEX_GUARDIAN_URL && reportState?.questionId === q.id && !reportState.sent && (
                     <div className="pt-2 space-y-2 border-t border-slate-200 dark:border-slate-700">
                       <p className="text-[10px] text-slate-400">Descreva o erro encontrado:</p>
-                      <textarea
+                      <textarea aria-label="Descreva o erro encontrado"
                         value={reportState.feedback}
                         onChange={(e) => setReportState({ ...reportState, feedback: e.target.value })}
                         placeholder="Ex: O enunciado está confuso, a alternativa X parece incorreta, etc."

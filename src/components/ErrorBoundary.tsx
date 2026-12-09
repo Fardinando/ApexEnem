@@ -86,7 +86,7 @@ export default function ErrorBoundary({ children }: { children: React.ReactNode 
             </div>
           )}
           {!reported && (
-            <textarea
+            <textarea aria-label="Descreva o que você fez antes do erro"
               value={userNote}
               onChange={(e) => setUserNote(e.target.value)}
               placeholder="(Opcional) Descreva o que voce fez antes do erro..."

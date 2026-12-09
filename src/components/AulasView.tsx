@@ -131,7 +131,7 @@ function AulasIA({ currentUser, wrongAnswers }: { currentUser: AulasViewProps['c
           Gerar uma aula agora
         </h3>
         <div className="flex flex-wrap items-center gap-3">
-          <select
+          <select aria-label="Área"
             value={area}
             onChange={(e) => setArea(e.target.value as Area)}
             className="flex-1 min-w-[160px] px-3 py-2.5 bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 text-slate-800 dark:text-white cursor-pointer"

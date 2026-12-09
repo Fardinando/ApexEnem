@@ -886,7 +886,7 @@ export default function AprendizadoView({
                     </p>
                   </div>
                   {topic.isRecommended && (
-                    <span className="flex items-center gap-1 px-2 py-1 bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 rounded-full text-[9px] font-bold border border-purple-200 dark:border-purple-800/40 shrink-0">
+                    <span className="flex items-center gap-1 px-2 py-1 bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 rounded-full text-[10px] font-bold border border-purple-200 dark:border-purple-800/40 shrink-0">
                       <Sparkles className="h-3 w-3" />
                       Recomendado
                     </span>
@@ -1016,7 +1016,7 @@ export default function AprendizadoView({
         <div className="flex flex-col items-center justify-center py-16 space-y-6 animate-fade-in">
           <div className="relative">
             <span className="text-7xl animate-bounce">🐐</span>
-            <div className="absolute -top-1 -right-1 h-5 w-5 bg-blue-500 text-white text-[9px] font-extrabold flex items-center justify-center rounded-full animate-pulse border border-white">IA</div>
+            <div className="absolute -top-1 -right-1 h-5 w-5 bg-blue-500 text-white text-[10px] font-extrabold flex items-center justify-center rounded-full animate-pulse border border-white">IA</div>
           </div>
           <div className="text-center space-y-2">
             <h3 className="font-display font-black text-lg text-slate-800 dark:text-slate-100">Preparando sua prática...</h3>
@@ -1038,7 +1038,7 @@ export default function AprendizadoView({
         <div className="flex flex-col items-center justify-center py-16 space-y-6 animate-fade-in">
           <div className="relative">
             <span className="text-7xl">🐐</span>
-            <div className="absolute -top-1 -right-1 h-5 w-5 bg-red-500 text-white text-[9px] font-extrabold flex items-center justify-center rounded-full border border-white">✕</div>
+            <div className="absolute -top-1 -right-1 h-5 w-5 bg-red-500 text-white text-[10px] font-extrabold flex items-center justify-center rounded-full border border-white">✕</div>
           </div>
           <div className="text-center space-y-2">
             <h3 className="font-display font-black text-lg text-slate-800 dark:text-slate-100">A IA não conseguiu gerar a prática</h3>
@@ -1213,7 +1213,7 @@ export default function AprendizadoView({
           <p className="text-xs text-slate-400 text-center">Escolha um módulo para começar</p>
           <div className="grid gap-4">
             {curriculumSubject.modules.map((mod, idx) => (
-              <div key={mod.id} className="bg-white dark:bg-[#1e293b] rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm hover:shadow-md transition cursor-pointer" onClick={() => handleSelectModule(mod)}>
+              <div role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }} key={mod.id} className="bg-white dark:bg-[#1e293b] rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm hover:shadow-md transition cursor-pointer" onClick={() => handleSelectModule(mod)}>
                 <div className="flex items-start gap-4">
                   <div className="w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center text-blue-600 dark:text-blue-400 font-display font-black text-sm shrink-0">
                     {idx + 1}
@@ -1248,7 +1248,7 @@ export default function AprendizadoView({
               const progress = chapterProgressMap[ch.id];
               const isCompleted = progress?.completed;
               return (
-                <div key={ch.id} className={`bg-white dark:bg-[#1e293b] rounded-2xl border p-4 shadow-sm hover:shadow-md transition cursor-pointer ${isCompleted ? 'border-green-200 dark:border-green-800/40' : 'border-slate-200 dark:border-slate-800'}`} onClick={() => handleSelectChapter(ch)}>
+                <div role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }} key={ch.id} className={`bg-white dark:bg-[#1e293b] rounded-2xl border p-4 shadow-sm hover:shadow-md transition cursor-pointer ${isCompleted ? 'border-green-200 dark:border-green-800/40' : 'border-slate-200 dark:border-slate-800'}`} onClick={() => handleSelectChapter(ch)}>
                   <div className="flex items-center gap-3">
                     <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-display font-bold text-xs shrink-0 ${isCompleted ? 'bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'}`}>
                       {isCompleted ? '✓' : idx + 1}
@@ -1258,10 +1258,10 @@ export default function AprendizadoView({
                       <p className="text-[10px] text-slate-400 mt-0.5 line-clamp-1">{ch.description}</p>
                     </div>
                     <div className="text-right shrink-0">
-                      <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${ch.difficulty === 1 ? 'bg-green-100 text-green-600' : ch.difficulty === 2 ? 'bg-yellow-100 text-yellow-600' : 'bg-red-100 text-red-600'}`}>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${ch.difficulty === 1 ? 'bg-green-100 text-green-600' : ch.difficulty === 2 ? 'bg-yellow-100 text-yellow-600' : 'bg-red-100 text-red-600'}`}>
                         {ch.difficulty === 1 ? 'Básico' : ch.difficulty === 2 ? 'Intermediário' : 'Avançado'}
                       </span>
-                      <p className="text-[9px] text-slate-300 mt-1">{ch.estimatedMinutes}min</p>
+                      <p className="text-[10px] text-slate-300 mt-1">{ch.estimatedMinutes}min</p>
                     </div>
                   </div>
                 </div>
@@ -1410,7 +1410,7 @@ export default function AprendizadoView({
         <div className="flex flex-col items-center justify-center py-16 space-y-6 animate-fade-in">
           <div className="relative">
             <span className="text-7xl animate-bounce">🐐</span>
-            <div className="absolute -top-1 -right-1 h-5 w-5 bg-blue-500 text-white text-[9px] font-extrabold flex items-center justify-center rounded-full animate-pulse border border-white">IA</div>
+            <div className="absolute -top-1 -right-1 h-5 w-5 bg-blue-500 text-white text-[10px] font-extrabold flex items-center justify-center rounded-full animate-pulse border border-white">IA</div>
           </div>
           <div className="text-center space-y-2">
             <h3 className="font-display font-black text-lg text-slate-800 dark:text-slate-100">Preparando sua aula...</h3>
@@ -1430,7 +1430,7 @@ export default function AprendizadoView({
         <div className="flex flex-col items-center justify-center py-16 space-y-6 animate-fade-in">
           <div className="relative">
             <span className="text-7xl">🐐</span>
-            <div className="absolute -top-1 -right-1 h-5 w-5 bg-red-500 text-white text-[9px] font-extrabold flex items-center justify-center rounded-full border border-white">✕</div>
+            <div className="absolute -top-1 -right-1 h-5 w-5 bg-red-500 text-white text-[10px] font-extrabold flex items-center justify-center rounded-full border border-white">✕</div>
           </div>
           <div className="text-center space-y-2">
             <h3 className="font-display font-black text-lg text-slate-800 dark:text-slate-100">Não consegui gerar a aula</h3>
@@ -1457,7 +1457,7 @@ export default function AprendizadoView({
         <div className="flex flex-col items-center justify-center py-16 space-y-6 animate-fade-in">
           <div className="relative">
             <span className="text-7xl animate-bounce">🐐</span>
-            <div className="absolute -top-1 -right-1 h-5 w-5 bg-blue-500 text-white text-[9px] font-extrabold flex items-center justify-center rounded-full animate-pulse border border-white">
+            <div className="absolute -top-1 -right-1 h-5 w-5 bg-blue-500 text-white text-[10px] font-extrabold flex items-center justify-center rounded-full animate-pulse border border-white">
               IA
             </div>
           </div>
@@ -1488,7 +1488,7 @@ export default function AprendizadoView({
         <div className="flex flex-col items-center justify-center py-16 space-y-6 animate-fade-in">
           <div className="relative">
             <span className="text-7xl">🐐</span>
-            <div className="absolute -top-1 -right-1 h-5 w-5 bg-red-500 text-white text-[9px] font-extrabold flex items-center justify-center rounded-full border border-white">
+            <div className="absolute -top-1 -right-1 h-5 w-5 bg-red-500 text-white text-[10px] font-extrabold flex items-center justify-center rounded-full border border-white">
               ✕
             </div>
           </div>
@@ -1556,7 +1556,7 @@ export default function AprendizadoView({
               <div className="flex items-center gap-4">
                 <div className="relative animate-bounce">
                   <span className="text-5xl">🐐</span>
-                  <div className="absolute -top-1 -right-1 h-4 w-4 bg-blue-500 text-white text-[8px] font-extrabold flex items-center justify-center rounded-full animate-pulse border border-white">IA</div>
+                  <div className="absolute -top-1 -right-1 h-4 w-4 bg-blue-500 text-white text-[10px] font-extrabold flex items-center justify-center rounded-full animate-pulse border border-white">IA</div>
                 </div>
                 <div className="bg-blue-50 dark:bg-[#0f172a] p-4 rounded-2xl border border-blue-200/50 dark:border-slate-800 relative text-sm text-slate-700 dark:text-slate-300 leading-relaxed flex-1">
                   <div className="absolute -left-2 top-4 w-4 h-4 bg-blue-50 dark:bg-[#0f172a] border-t border-l border-blue-200/50 dark:border-slate-800 rotate-45" />
@@ -1738,7 +1738,7 @@ export default function AprendizadoView({
                 }`}
               >
                 {isRecomendado && (
-                  <div className="flex items-center gap-1.5 px-2.5 py-1 bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 rounded-full text-[9px] font-bold w-fit border border-purple-200 dark:border-purple-800/40">
+                  <div className="flex items-center gap-1.5 px-2.5 py-1 bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 rounded-full text-[10px] font-bold w-fit border border-purple-200 dark:border-purple-800/40">
                     <Sparkles className="h-3 w-3" />
                     Baseado nos seus erros
                   </div>
@@ -1802,7 +1802,7 @@ export default function AprendizadoView({
           <div className="flex flex-col items-center justify-center py-16 space-y-6 animate-fade-in">
             <div className="relative">
               <span className="text-7xl animate-bounce">🐐</span>
-              <div className="absolute -top-1 -right-1 h-5 w-5 bg-blue-500 text-white text-[9px] font-extrabold flex items-center justify-center rounded-full animate-pulse border border-white">IA</div>
+              <div className="absolute -top-1 -right-1 h-5 w-5 bg-blue-500 text-white text-[10px] font-extrabold flex items-center justify-center rounded-full animate-pulse border border-white">IA</div>
             </div>
             <div className="text-center space-y-2">
               <h3 className="font-display font-black text-lg text-slate-800 dark:text-slate-100">Preparando suas questões...</h3>
@@ -1822,7 +1822,7 @@ export default function AprendizadoView({
           <div className="flex flex-col items-center justify-center py-16 space-y-6 animate-fade-in">
             <div className="relative">
               <span className="text-7xl">🐐</span>
-              <div className="absolute -top-1 -right-1 h-5 w-5 bg-red-500 text-white text-[9px] font-extrabold flex items-center justify-center rounded-full border border-white">✕</div>
+              <div className="absolute -top-1 -right-1 h-5 w-5 bg-red-500 text-white text-[10px] font-extrabold flex items-center justify-center rounded-full border border-white">✕</div>
             </div>
             <div className="text-center space-y-2">
               <h3 className="font-display font-black text-lg text-slate-800 dark:text-slate-100">A IA não conseguiu gerar questões</h3>
@@ -2020,7 +2020,7 @@ export default function AprendizadoView({
                     Questão {questaoIdx + 1} de {activeQList.length}
                   </span>
                   {qTopic && (
-                    <span className="px-2 py-0.5 bg-purple-50 dark:bg-purple-950/30 text-purple-600 dark:text-purple-400 rounded-full text-[9px] font-bold border border-purple-200 dark:border-purple-800/40">
+                    <span className="px-2 py-0.5 bg-purple-50 dark:bg-purple-950/30 text-purple-600 dark:text-purple-400 rounded-full text-[10px] font-bold border border-purple-200 dark:border-purple-800/40">
                       📌 {qTopic}
                     </span>
                   )}
@@ -2115,7 +2115,7 @@ export default function AprendizadoView({
                     <div className="flex items-start gap-3 bg-blue-50 dark:bg-[#0f172a] p-4 rounded-2xl border border-blue-200/50 dark:border-slate-800">
                       <div className="relative flex-shrink-0">
                         <span className="text-2xl">🐐</span>
-                        <div className="absolute -top-1 -right-1 h-3.5 w-3.5 bg-blue-500 text-white text-[7px] font-extrabold flex items-center justify-center rounded-full border border-white">IA</div>
+                        <div className="absolute -top-1 -right-1 h-3.5 w-3.5 bg-blue-500 text-white text-[10px] font-extrabold flex items-center justify-center rounded-full border border-white">IA</div>
                       </div>
                       <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed flex-1">
                         <p className="font-semibold text-blue-600 dark:text-blue-400 mb-1">Cabrito do Mil:</p>
@@ -2214,7 +2214,7 @@ export default function AprendizadoView({
                 }`}
               >
                 {isRecomendado && (
-                  <div className="flex items-center gap-1.5 px-2.5 py-1 bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 rounded-full text-[9px] font-bold w-fit border border-purple-200 dark:border-purple-800/40">
+                  <div className="flex items-center gap-1.5 px-2.5 py-1 bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 rounded-full text-[10px] font-bold w-fit border border-purple-200 dark:border-purple-800/40">
                     <Sparkles className="h-3 w-3" />
                     Baseado nos seus erros
                   </div>
@@ -2382,7 +2382,7 @@ export default function AprendizadoView({
                 <h4 className="font-display font-black text-sm text-slate-800 dark:text-slate-100 mt-3">
                   Cabrito do Mil
                 </h4>
-                <span className="text-[9px] font-mono text-slate-400 uppercase tracking-widest font-bold">
+                <span className="text-[10px] font-mono text-slate-400 uppercase tracking-widest font-bold">
                   {mainTab === 'cursinho'
                     ? 'Tutor de Bolso'
                     : 'Treino na Prática'}
@@ -2468,7 +2468,7 @@ export default function AprendizadoView({
 
       {adGateActive && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="bg-white dark:bg-[#1e293b] rounded-3xl border border-slate-200 dark:border-slate-800 p-8 shadow-2xl max-w-md w-full space-y-6 animate-fade-in">
+          <div role="dialog" aria-modal="true" className="bg-white dark:bg-[#1e293b] rounded-3xl border border-slate-200 dark:border-slate-800 p-8 shadow-2xl max-w-md w-full space-y-6 animate-fade-in">
             <div className="text-center space-y-3">
               <span className="text-5xl block animate-bounce">🐐</span>
               <h3 className="font-display font-black text-lg text-slate-800 dark:text-slate-100">

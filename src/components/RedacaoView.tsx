@@ -319,7 +319,7 @@ export default function RedacaoView({ onAddCorrection, essayCorrections }: Redac
             <h3 className="font-display font-bold text-sm text-slate-800 dark:text-slate-100 flex items-center gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
               <span className="p-1 bg-blue-600 text-white rounded-lg"><FileText className="h-4 w-4" /></span>
               Nova Submissão
-              <span className="ml-auto text-[9px] font-mono bg-indigo-50 text-indigo-600 dark:bg-indigo-950/30 dark:text-indigo-400 px-2 py-0.5 rounded-full border border-indigo-100 dark:border-indigo-900/30">
+              <span className="ml-auto text-[10px] font-mono bg-indigo-50 text-indigo-600 dark:bg-indigo-950/30 dark:text-indigo-400 px-2 py-0.5 rounded-full border border-indigo-100 dark:border-indigo-900/30">
                 IA
               </span>
             </h3>
@@ -372,7 +372,7 @@ export default function RedacaoView({ onAddCorrection, essayCorrections }: Redac
                 >
                   <Upload className="h-4 w-4" />
                   <span>Mandar Foto</span>
-                  <span className="text-[9px] font-bold text-amber-500 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 rounded-full">EM BREVE</span>
+                  <span className="text-[10px] font-bold text-amber-500 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 rounded-full">EM BREVE</span>
                 </button>
               </div>
             </div>
@@ -471,7 +471,7 @@ export default function RedacaoView({ onAddCorrection, essayCorrections }: Redac
                         Foto carregada com sucesso!
                       </span>
                     </div>
-                    <button
+                    <button aria-label="Remover arquivo"
                       id="remove-uploaded-file"
                       type="button"
                       onClick={handleRemoveFile}
@@ -710,7 +710,7 @@ export default function RedacaoView({ onAddCorrection, essayCorrections }: Redac
                       const isCurrent = essay.id === activeCorrection.id;
                       return (
                         <div key={essay.id} className="flex-1 flex flex-col items-center gap-1">
-                          <span className={`text-[8px] font-mono ${isCurrent ? 'text-blue-600 font-bold' : 'text-slate-400'}`}>
+                          <span className={`text-[10px] font-mono ${isCurrent ? 'text-blue-600 font-bold' : 'text-slate-400'}`}>
                             {essay.score}
                           </span>
                           <div
@@ -729,7 +729,7 @@ export default function RedacaoView({ onAddCorrection, essayCorrections }: Redac
                       );
                     })}
                   </div>
-                  <div className="flex justify-between text-[9px] font-mono text-slate-400">
+                  <div className="flex justify-between text-[10px] font-mono text-slate-400">
                     <span> Mais antiga</span>
                     <span>Mais recente →</span>
                   </div>

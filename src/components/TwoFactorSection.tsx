@@ -154,7 +154,7 @@ export default function TwoFactorSection() {
 
           <p className="text-xs text-slate-600 dark:text-slate-300">2. Digite o <strong>código de 6 dígitos</strong> gerado agora pelo app:</p>
           <div className="flex gap-2">
-            <input
+            <input aria-label="Código de 6 dígitos"
               type="text"
               inputMode="numeric"
               pattern="[0-9]{6}"

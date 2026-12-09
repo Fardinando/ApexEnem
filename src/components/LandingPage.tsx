@@ -377,7 +377,7 @@ function CascataMap({ onRegionSelect }: { onRegionSelect?: (r: string, s: string
                 >
                   <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100">{city}</span>
                   {stats && stats.cityCounts?.[city] != null && stats.cityCounts[city] > 0 && (
-                    <span className="text-[9px] text-blue-500 font-mono ml-1">{stats.cityCounts[city]}</span>
+                    <span className="text-[10px] text-blue-500 font-mono ml-1">{stats.cityCounts[city]}</span>
                   )}
                 </motion.button>
               ))}

@@ -72,7 +72,7 @@ export default function Sidebar({ currentUser, activeTab, setActiveTab, onLogout
                 }`}
               >
                 <Icon className={`h-5 w-5 ${isActive ? 'fill-blue-50 dark:fill-blue-950/30' : ''}`} />
-                <span className={`text-[9px] font-semibold truncate w-full text-center ${isActive ? 'font-bold' : ''}`}>{item.label}</span>
+                <span className={`text-[10px] font-semibold truncate w-full text-center ${isActive ? 'font-bold' : ''}`}>{item.label}</span>
                 {isActive && <span className="absolute top-0 left-1/2 -translate-x-1/2 w-6 h-0.5 bg-blue-600 dark:bg-blue-400 rounded-full" />}
               </button>
             );
@@ -85,7 +85,7 @@ export default function Sidebar({ currentUser, activeTab, setActiveTab, onLogout
             className="flex flex-col items-center gap-0.5 py-2 px-2 min-w-0 flex-1 text-slate-400 dark:text-slate-500 transition cursor-pointer"
           >
             <Plus className="h-5 w-5" />
-            <span className="text-[9px] font-semibold">Mais</span>
+            <span className="text-[10px] font-semibold">Mais</span>
           </button>
         </div>
       </nav>
@@ -94,7 +94,7 @@ export default function Sidebar({ currentUser, activeTab, setActiveTab, onLogout
       {showMoreSheet && (
         <>
           <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 lg:hidden" onClick={() => setShowMoreSheet(false)} />
-          <div className="fixed bottom-0 left-0 right-0 z-50 bg-white dark:bg-[#1e293b] rounded-t-3xl border-t border-slate-200 dark:border-slate-800 p-5 pb-10 max-h-[70vh] overflow-y-auto lg:hidden animate-fade-in shadow-2xl" id="mobile-more-sheet">
+          <div role="dialog" aria-modal="true" aria-label="Mais opções" className="fixed bottom-0 left-0 right-0 z-50 bg-white dark:bg-[#1e293b] rounded-t-3xl border-t border-slate-200 dark:border-slate-800 p-5 pb-10 max-h-[70vh] overflow-y-auto lg:hidden animate-fade-in shadow-2xl" id="mobile-more-sheet">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2.5">
                 <div className="h-10 w-10 bg-blue-50 text-blue-600 font-bold text-sm dark:bg-blue-950/40 dark:text-blue-400 rounded-xl flex items-center justify-center overflow-hidden">
@@ -102,7 +102,7 @@ export default function Sidebar({ currentUser, activeTab, setActiveTab, onLogout
                 </div>
                 <div className="overflow-hidden">
                   <p className="font-bold text-xs truncate text-slate-800 dark:text-slate-100">{currentUser.name}</p>
-                  <p className="text-[9px] text-slate-400 truncate">{currentUser.email}</p>
+                  <p className="text-[10px] text-slate-400 truncate">{currentUser.email}</p>
                 </div>
               </div>
               <button type="button" aria-label="Fechar menu" onClick={() => setShowMoreSheet(false)} className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer">
@@ -120,7 +120,7 @@ export default function Sidebar({ currentUser, activeTab, setActiveTab, onLogout
               <div className="flex items-center gap-1 bg-blue-50 dark:bg-blue-950/30 px-2.5 py-1.5 rounded-full font-bold text-blue-600 dark:text-blue-400">
                 <Target className="h-3.5 w-3.5" />Meta: {currentUser.targetScore || 750}
               </div>
-              <button type="button" onClick={() => setShowReward(true)} className="flex items-center gap-1 bg-amber-50 dark:bg-amber-950/50 px-2.5 py-1.5 rounded-full font-bold text-amber-700 dark:text-amber-400 cursor-pointer">
+              <button aria-label={`Moedas: ${coins}. Ver como ganhar mais`} type="button" onClick={() => setShowReward(true)} className="flex items-center gap-1 bg-amber-50 dark:bg-amber-950/50 px-2.5 py-1.5 rounded-full font-bold text-amber-700 dark:text-amber-400 cursor-pointer">
                 <Coins className="h-3.5 w-3.5" />{coins}
               </button>
             </div>
@@ -180,19 +180,19 @@ export default function Sidebar({ currentUser, activeTab, setActiveTab, onLogout
           </div>
           <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200/60 dark:border-slate-800/60 text-center">
             <div>
-              <span className="text-[9px] uppercase tracking-wider text-slate-400 font-mono block">Ofensiva</span>
+              <span className="text-[10px] uppercase tracking-wider text-slate-400 font-mono block">Ofensiva</span>
               <div className="flex items-center justify-center gap-1 text-xs font-extrabold text-amber-600 dark:text-amber-400">
                 <Flame className="h-3.5 w-3.5 fill-amber-500" /><span>{currentUser.streak || 1}d</span>
               </div>
             </div>
             <div className="border-l border-slate-200/60 dark:border-slate-800/60">
-              <span className="text-[9px] uppercase tracking-wider text-slate-400 font-mono block">Nível</span>
+              <span className="text-[10px] uppercase tracking-wider text-slate-400 font-mono block">Nível</span>
               <div className="flex items-center justify-center gap-0.5 text-xs font-extrabold text-purple-600 dark:text-purple-400">
                 <Zap className="h-3.5 w-3.5" /><span>{levelInfo.level}</span>
               </div>
             </div>
             <div className="border-l border-slate-200/60 dark:border-slate-800/60">
-              <span className="text-[9px] uppercase tracking-wider text-slate-400 font-mono block">Meta ENEM</span>
+              <span className="text-[10px] uppercase tracking-wider text-slate-400 font-mono block">Meta ENEM</span>
               <div className="flex items-center justify-center gap-0.5 text-xs font-extrabold text-blue-600 dark:text-blue-400">
                 <Target className="h-3.5 w-3.5" /><span>{currentUser.targetScore || 750}</span>
               </div>
@@ -238,7 +238,7 @@ export default function Sidebar({ currentUser, activeTab, setActiveTab, onLogout
           <button type="button" onClick={toggleDarkMode}
             className="w-full py-2.5 px-4 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex items-center justify-between transition cursor-pointer">
             <div className="flex items-center gap-2.5">{isDarkMode ? <Sun className="h-4.5 w-4.5 text-amber-500" /> : <Moon className="h-4.5 w-4.5 text-blue-600" />}<span>{isDarkMode ? 'Modo Claro' : 'Modo Escuro'}</span></div>
-            <span className="text-[9px] font-mono px-1.5 py-0.5 bg-slate-50 dark:bg-[#0f172a] dark:text-slate-400 rounded">AUTO</span>
+            <span className="text-[10px] font-mono px-1.5 py-0.5 bg-slate-50 dark:bg-[#0f172a] dark:text-slate-400 rounded">AUTO</span>
           </button>
           <button type="button" onClick={() => { if (confirm('Deseja sair?')) onLogout(); }}
             className="w-full py-2.5 px-4 rounded-xl text-left text-xs font-bold text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/30 dark:hover:text-red-300 flex items-center gap-3.5 transition cursor-pointer">

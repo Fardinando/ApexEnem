@@ -67,7 +67,7 @@ export default function LoadingOverlay({ isVisible, onCancel, keySwitchMessage, 
   const colorClass = ENEM_COLORS[messageIndex % ENEM_COLORS.length]
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-sm animate-fade-in">
+    <div role="status" aria-live="polite" className="fixed inset-0 z-50 flex items-center justify-center bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-sm animate-fade-in">
       <div className="w-full max-w-md mx-auto px-6 text-center space-y-8">
 
         <div className="space-y-3">

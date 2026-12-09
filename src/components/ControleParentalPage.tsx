@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Shield, Mail, Lock, AlertTriangle, Clock, FileText, Target, Loader2, LogOut, Eye, EyeOff, Users } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import Logo from './Logo';
+import Logo from './Logo';
 import { ageFromIsoDate } from '../lib/age';
 import MarmitaCodeCredit from './MarmitaCodeCredit';
 
@@ -210,7 +210,7 @@ export default function ControleParentalPage() {
                   <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400"><Lock className="h-4 w-4" /></span>
                   <input id="parent-pwd" type={showPwd ? 'text' : 'password'} required minLength={8} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={(e) => setPassword(e.target.value)}
                     className="w-full pl-10 pr-10 py-2.5 bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500" placeholder="Mínimo 8 caracteres" />
-                  <button type="button" onClick={() => setShowPwd(!showPwd)} className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 cursor-pointer">
+                  <button type="button" aria-label={showPwd ? 'Ocultar senha' : 'Mostrar senha'} onClick={() => setShowPwd(!showPwd)} className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 cursor-pointer">
                     {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>

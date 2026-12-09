@@ -259,7 +259,7 @@ export default function ConfiguracoesView({
                         <span>Remover</span>
                       </button>
                     )}
-                    <input
+                    <input aria-label="Enviar foto de perfil"
                       ref={avatarInputRef}
                       type="file"
                       accept="image/*"
@@ -555,7 +555,7 @@ export default function ConfiguracoesView({
         {/* Reset Account Modal */}
         {showResetModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={() => setShowResetModal(false)}>
-            <div className="bg-white dark:bg-[#1e293b] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 w-full max-w-md space-y-4" onClick={(e) => e.stopPropagation()}>
+            <div role="dialog" aria-modal="true" aria-label="Zerar progresso" className="bg-white dark:bg-[#1e293b] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 w-full max-w-md space-y-4" onClick={(e) => e.stopPropagation()}>
               <div className="flex items-center gap-3">
                 <div className="p-2 bg-amber-100 dark:bg-amber-950/30 rounded-xl">
                   <AlertTriangle className="h-5 w-5 text-amber-600" />
@@ -586,7 +586,7 @@ export default function ConfiguracoesView({
                   <p className="text-xs text-slate-500 leading-relaxed">Digite seu e-mail para confirmar que e voce.</p>
                   <div className="space-y-1">
                     <label className="text-[10px] font-bold text-slate-500 uppercase">Seu e-mail cadastrado</label>
-                    <input
+                    <input aria-label="Seu e-mail cadastrado"
                       type="email"
                       value={resetConfirmEmail}
                       onChange={(e) => setResetConfirmEmail(e.target.value)}
@@ -638,7 +638,7 @@ export default function ConfiguracoesView({
         {/* Delete Account Modal - 3 Step Process */}
         {showDeleteModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={() => setShowDeleteModal(false)}>
-            <div className="bg-white dark:bg-[#1e293b] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 w-full max-w-md space-y-4" onClick={(e) => e.stopPropagation()}>
+            <div role="dialog" aria-modal="true" aria-label="Excluir conta" className="bg-white dark:bg-[#1e293b] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 w-full max-w-md space-y-4" onClick={(e) => e.stopPropagation()}>
               <div className="flex items-center gap-3">
                 <div className="p-2 bg-red-100 dark:bg-red-950/30 rounded-xl">
                   <Trash2 className="h-5 w-5 text-red-600" />
@@ -661,7 +661,7 @@ export default function ConfiguracoesView({
                   <p className="text-xs text-slate-500">Confirme seu e-mail para iniciar o processo de exclusão.</p>
                   <div className="space-y-1">
                     <label className="text-[10px] font-bold text-slate-500 uppercase">Seu e-mail cadastrado</label>
-                    <input
+                    <input aria-label="Seu e-mail cadastrado"
                       type="email"
                       value={deleteEmail}
                       onChange={(e) => setDeleteEmail(e.target.value)}
@@ -685,7 +685,7 @@ export default function ConfiguracoesView({
                     <>
                       <div className="space-y-1">
                         <label className="text-[10px] font-bold text-slate-500 uppercase">Seu e-mail cadastrado</label>
-                        <input
+                        <input aria-label="Seu e-mail cadastrado"
                           type="email"
                           value={deletePassword1}
                           onChange={(e) => setDeletePassword1(e.target.value)}
@@ -718,7 +718,7 @@ export default function ConfiguracoesView({
                       <p className="text-xs text-slate-500">Ultima chance. Digite <strong>EXCLUIR</strong> para confirmar.</p>
                       <div className="space-y-1">
                         <label className="text-[10px] font-bold text-slate-500 uppercase">Digite EXCLUIR</label>
-                        <input
+                        <input aria-label="Digite EXCLUIR"
                           type="text"
                           value={deletePassword3}
                           onChange={(e) => setDeletePassword3(e.target.value)}
