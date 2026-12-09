@@ -117,7 +117,7 @@ export default function TwoFactorSection() {
       </header>
 
       {loading ? (
-        <div className="h-12 bg-slate-100 dark:bg-slate-800/50 rounded-xl animate-pulse" />
+        <div role="status" aria-label="Carregando" className="h-12 rounded-xl skeleton" />
       ) : factors.length > 0 ? (
         <div className="space-y-2">
           {factors.map((f) => (

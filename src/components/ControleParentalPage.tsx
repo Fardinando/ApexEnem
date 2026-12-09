@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Shield, Mail, Lock, AlertTriangle, Clock, FileText, Target, Loader2, LogOut, Eye, EyeOff, Users } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { CardGridSkeleton, Skeleton } from './Skeleton';
 import Logo from './Logo';
 import { ageFromIsoDate } from '../lib/age';
 import MarmitaCodeCredit from './MarmitaCodeCredit';
@@ -143,8 +144,11 @@ export default function ControleParentalPage() {
 
   if (checkingSession) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#fcf8ff] dark:bg-[#0a0814]">
-        <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+      <div className="min-h-screen bg-[#fcf8ff] dark:bg-[#0a0814]">
+        <div className="max-w-4xl mx-auto px-4 py-8 space-y-6">
+          <Skeleton className="h-10 w-64 max-w-[80%]" />
+          <CardGridSkeleton count={4} cardClass="h-28" gridClass="grid gap-4 sm:grid-cols-2" />
+        </div>
       </div>
     );
   }
@@ -239,9 +243,7 @@ export default function ControleParentalPage() {
 
         {/* ─── Dashboard ──────────────────────────────────── */}
         {mode === 'dashboard' && loadingData && (
-          <div className="h-40 bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-800 rounded-2xl flex items-center justify-center">
-            <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
-          </div>
+          <CardGridSkeleton count={4} cardClass="h-28" gridClass="grid gap-4 sm:grid-cols-2" label="Carregando dados do aluno" />
         )}
 
         {mode === 'dashboard' && !loadingData && erro && (

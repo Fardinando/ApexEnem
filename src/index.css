@@ -213,6 +213,23 @@ html:not(.dark) {
 }
 
 /* Quem pediu menos movimento no sistema */
+@keyframes shimmer { to { transform: translateX(100%); } }
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--color-slate-200);
+}
+.dark .skeleton { background-color: color-mix(in oklab, var(--color-slate-800) 70%, transparent); }
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.6), transparent);
+  animation: shimmer 1.6s var(--ease-out) infinite;
+}
+.dark .skeleton::after { background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.06), transparent); }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

@@ -286,7 +286,7 @@ export default function SalasView({ currentUser }: { currentUser: { name: string
         {/* Lista */}
         {loading ? (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {[0, 1, 2].map((i) => <div key={i} className="h-56 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />)}
+            {[0, 1, 2].map((i) => <div key={i} className="h-56 rounded-2xl skeleton" />)}
           </div>
         ) : salas.length === 0 ? (
           <div className="rounded-3xl border-2 border-dashed border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1e293b] p-10 sm:p-14 text-center">

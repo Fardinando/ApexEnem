@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Hls from 'hls.js';
-import { ArrowLeft, Captions, Loader2, Maximize, Minimize, PlayCircle, Search } from 'lucide-react';
+import { ArrowLeft, Captions, Maximize, Minimize, PlayCircle, Search } from 'lucide-react';
+import { CardGridSkeleton, Skeleton } from './Skeleton';
 import { getApiAuthToken } from '../lib/authFetch';
 
 interface VideoLesson {
@@ -206,16 +207,17 @@ export default function VideoaulasView({ studentName, studentId }: Props) {
 
       {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
       {!videos && !error && (
-        <p className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400" role="status">
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Carregando videoaulas
-        </p>
+        <div className="space-y-3">
+          <Skeleton className="h-6 w-32" />
+          <CardGridSkeleton count={6} cardClass="h-[76px]" label="Carregando videoaulas" />
+        </div>
       )}
       {videos && videos.length === 0 && (
         <p className="text-sm text-slate-600 dark:text-slate-400">As videoaulas estão sendo preparadas e aparecem aqui em breve.</p>
       )}
 
       {groups.map(([area, list]) => (
-        <div key={area} className="space-y-3">
+        <div key={area} className="space-y-3 animate-view-in">
           <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-100">{area}</h3>
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {list.map((v) => (

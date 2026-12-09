@@ -215,7 +215,7 @@ export function RepertoireSearch({ embedded = false }: { embedded?: boolean }) {
       {loading && (
         <div className="mt-12 grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="h-48 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />
+            <div key={i} className="h-48 rounded-2xl skeleton" />
           ))}
         </div>
       )}

@@ -4,6 +4,7 @@ import React, { Suspense, lazy, useState } from 'react';
 const VideoaulasView = lazy(() => import('./VideoaulasView'));
 import { PlayCircle, Sparkles, Loader2, Lightbulb, Film, AlertCircle, BookOpen, Zap, ArrowRight, Target } from 'lucide-react';
 import { useCoinGate } from '../lib/useCoinGate';
+import { CardGridSkeleton } from './Skeleton';
 import { addCoins, getFeatureCost } from '../lib/coins';
 import CoinGateModal from './CoinGateModal';
 import { trackLessonCompleted } from '../lib/salasTracking';
@@ -167,7 +168,7 @@ function AulasIA({ currentUser, wrongAnswers }: { currentUser: AulasViewProps['c
 
       {loading && (
         <div className="space-y-3">
-          {[0, 1, 2, 3].map((i) => (<div key={i} className="h-16 rounded-xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />))}
+          {[0, 1, 2, 3].map((i) => (<div key={i} className="h-16 rounded-xl skeleton" />))}
         </div>
       )}
 
@@ -334,7 +335,7 @@ export default function AulasView({ currentUser, wrongAnswers, studentName, stud
 
         <div key={tab} className="animate-view-in">
         {tab === 'ia' ? <AulasIA currentUser={currentUser} wrongAnswers={wrongAnswers} /> : (
-          <Suspense fallback={<div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-blue-600" aria-label="Carregando videoaulas" /></div>}>
+          <Suspense fallback={<CardGridSkeleton count={6} cardClass="h-[76px]" label="Carregando videoaulas" />}>
             <VideoaulasView studentName={studentName} studentId={studentId} />
           </Suspense>
         )}

@@ -10,6 +10,7 @@ import { trackEssayScore, trackXpWeekly } from './lib/salasTracking';
 import AuthView from './components/AuthView';
 import OnboardingView from './components/OnboardingView';
 import Sidebar from './components/Sidebar';
+import { Skeleton, ViewSkeleton } from './components/Skeleton';
 import LandingPage from './components/LandingPage';
 import AboutPage from './components/AboutPage';
 import TermsPage from './components/TermsPage';
@@ -41,14 +42,7 @@ const PerfilView = lazy(() => import('./components/PerfilView'));
 const TeacherPlanView = lazy(() => import('./components/TeacherPlanView'));
 
 function ViewSpinner() {
-  return (
-    <div className="flex items-center justify-center py-24">
-      <div className="text-center space-y-3">
-        <div className="animate-spin w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full mx-auto" />
-        <p className="text-xs text-slate-400">Carregando módulo...</p>
-      </div>
-    </div>
-  );
+  return <ViewSkeleton label="Carregando módulo" />;
 }
 
 
@@ -539,10 +533,13 @@ export default function App() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#fcf8ff] dark:bg-[#0a0814]">
-        <div className="text-center space-y-3">
-          <div className="animate-spin w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full mx-auto" />
-          <p className="text-sm text-slate-500">Carregando...</p>
+      <div role="status" aria-label="Carregando" className="min-h-screen flex bg-[#fcf8ff] dark:bg-[#0a0814]">
+        <div className="hidden lg:flex w-64 shrink-0 flex-col gap-3 border-r border-slate-200 dark:border-slate-800 p-5">
+          <Skeleton className="h-9 w-36 mb-4" />
+          {Array.from({ length: 7 }, (_, i) => <div key={i} aria-hidden="true" className="skeleton h-10 rounded-xl" />)}
+        </div>
+        <div className="flex-1 p-4 md:p-8 max-w-6xl">
+          <ViewSkeleton />
         </div>
       </div>
     );

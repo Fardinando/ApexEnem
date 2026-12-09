@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Shield, Clock, FileText, Target, AlertTriangle, Mail, Loader2, GraduationCap } from 'lucide-react';
+import { Shield, Clock, FileText, Target, AlertTriangle, Mail, GraduationCap } from 'lucide-react';
+import { CardGridSkeleton } from './Skeleton';
 import Logo from './Logo';
 import MarmitaCodeCredit from './MarmitaCodeCredit';
 
@@ -75,9 +76,7 @@ export default function ResponsavelPage() {
 
       <main className="max-w-4xl mx-auto px-4 py-8 space-y-6">
         {loading && (
-          <div className="h-40 bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-800 rounded-2xl flex items-center justify-center">
-            <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
-          </div>
+          <CardGridSkeleton count={4} cardClass="h-28" gridClass="grid gap-4 sm:grid-cols-2" label="Carregando dados do aluno" />
         )}
 
         {!loading && erro && (
