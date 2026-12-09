@@ -107,7 +107,7 @@ function renderMath(expr: string, display: boolean): string {
   try {
     return renderToString(expr, { displayMode: display, throwOnError: false });
   } catch {
-    return expr;
+    return expr.replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
   }
 }
 

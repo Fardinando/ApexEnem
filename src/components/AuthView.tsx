@@ -7,9 +7,6 @@ import type { RegionBR } from '../types';
 import { ageFromIsoDate } from '../lib/age';
 import { STATES } from '../data/brazil-locations';
 
-const ALLOWED_EMAILS_RAW = import.meta.env.VITE_ALLOWED_EMAILS || '';
-const ALLOWED_LIST = ALLOWED_EMAILS_RAW.split(',').map((e: string) => e.trim().toLowerCase()).filter(Boolean);
-const ACCESS_DISABLED = ALLOWED_LIST.length > 0;
 
 interface AuthViewProps {
   onSuccess: () => void;
@@ -240,11 +237,16 @@ export default function AuthView({ onSuccess, defaultTab, onBack }: AuthViewProp
       setErrorMessage('Você precisa aceitar os Termos de Uso para criar uma conta.');
       return;
     }
-    if (ACCESS_DISABLED && !ALLOWED_LIST.includes(email.toLowerCase().trim())) {
-      setErrorMessage('Este e-mail não está na lista de acesso autorizado. Solicite acesso ao Beta Testing.');
-      setShowBetaRequest(true);
-      return;
-    }
+    // A lista de e-mails liberados fica só no servidor (no front ela ficaria pública).
+    try {
+      const r = await fetch('/api/auth-access', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.toLowerCase().trim() }) });
+      const access = r.ok ? await r.json() : { allowed: true };
+      if (access.restricted && !access.allowed) {
+        setErrorMessage('Este e-mail não está na lista de acesso autorizado. Solicite acesso ao Beta Testing.');
+        setShowBetaRequest(true);
+        return;
+      }
+    } catch { /* sem resposta: o Supabase ainda valida no cadastro */ }
     setLoading(true);
     const isMinor = age < 18;
     const { data: signupData, error } = await supabase.auth.signUp({

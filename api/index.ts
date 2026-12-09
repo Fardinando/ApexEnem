@@ -658,8 +658,9 @@ const SERVER_ALLOWED_EMAILS = (process.env.ALLOWED_EMAILS || "")
   .map((e) => e.trim().toLowerCase())
   .filter(Boolean);
 
-app.get("/api/auth-access", (req, res) => {
-  const email = String(req.query.email || "").toLowerCase().trim();
+// POST (e-mail no corpo, fora de logs de URL) e com limite por IP contra varredura da lista.
+app.post("/api/auth-access", distributedRateLimit({ name: "auth-access", max: 20, windowSec: 3600 }), (req, res) => {
+  const email = String(req.body?.email || "").toLowerCase().trim();
   const restricted = SERVER_ALLOWED_EMAILS.length > 0;
   const allowed = !restricted || SERVER_ALLOWED_EMAILS.includes(email);
   res.json({ restricted, allowed });
@@ -1271,8 +1272,26 @@ async function ingestBackgroundResult(cura: string, status: string, result: any)
 }
 
 // Callback do serviço de IA (autenticado pela chave interna, não por usuário).
+// Comparação em tempo constante (não vaza o segredo por medição de tempo).
+function safeEqual(a: unknown, b: string): boolean {
+  if (typeof a !== "string" || !b) return false;
+  const x = Buffer.from(a), y = Buffer.from(b);
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
+// Crons da Vercel: exige CRON_SECRET (a Vercel envia "Bearer <segredo>").
+// Sem o segredo configurado, recusa: o header x-vercel-cron pode ser forjado.
+function isCronRequest(req: any): boolean {
+  const secret = process.env.CRON_SECRET || "";
+  if (!secret) {
+    console.error("[cron] CRON_SECRET não configurado: chamada recusada.");
+    return false;
+  }
+  return safeEqual(req.headers.authorization, `Bearer ${secret}`);
+}
+
 app.post("/api/ai-callback", async (req, res) => {
-  if (!RENDER_INTERNAL_KEY || req.headers["x-internal-key"] !== RENDER_INTERNAL_KEY) {
+  if (!safeEqual(req.headers["x-internal-key"], RENDER_INTERNAL_KEY)) {
     return res.status(401).json({ error: "unauthorized" });
   }
   const { cura, status, result } = req.body || {};
@@ -1287,9 +1306,7 @@ app.post("/api/ai-callback", async (req, res) => {
 
 // Cron diário 23h (Brasília) = 02:00 UTC: geração noturna do banco de questões.
 app.get("/api/question-bank/nightly", async (req, res) => {
-  const cronSecret = process.env.CRON_SECRET;
-  const ok = cronSecret ? req.headers.authorization === `Bearer ${cronSecret}` : req.headers["x-vercel-cron"] === "1";
-  if (!ok) return res.status(401).json({ error: "unauthorized" });
+  if (!isCronRequest(req)) return res.status(401).json({ error: "unauthorized" });
   const perArea = Math.ceil(QUESTION_BANK_DAILY / BANK_AREAS.length);
   const sent: Record<string, number> = {};
   for (const area of BANK_AREAS) sent[area] = await enqueueQuestionJobs(area, perArea, "noturno");
@@ -2320,7 +2337,11 @@ app.post("/api/wallet/reward",
   }
 );
 
-app.post("/api/supabase/setup", async (req, res) => {
+app.post("/api/supabase/setup", async (req: any, res) => {
+  // Só o dono da plataforma (lista ADMIN_EMAILS). Antes, qualquer aluno logado
+  // podia disparar criação de tabelas pela Management API.
+  const admins = (process.env.ADMIN_EMAILS || "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  if (!req.userEmail || !admins.includes(req.userEmail)) return res.status(403).json({ error: "Acesso restrito." });
   const supabaseUrl = process.env.SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -2505,10 +2526,6 @@ END $$;`;
   }
 }
 
-// ─── LGPD Arts. 15/16: retenção automática via cron do Vercel ────────────────
-// Chamado diariamente pelo cron de /api/retention em vercel.json.
-// Protegido pelo header x-vercel-cron (presente apenas em chamadas de cron real)
-// ou por CRON_SECRET quando configurada em env.
 // ─── Videoaulas (Cloudflare R2) ──────────────────────────────────────────────
 // Bucket PRIVADO. Os vídeos estão em HLS com os pedaços criptografados
 // (AES-128). Para o aluno logado, o servidor devolve uma playlist com links
@@ -2614,14 +2631,9 @@ app.get("/api/videos/:id/captions.vtt", videoLimiter, async (req, res) => {
   }
 });
 
+// ─── LGPD Arts. 15/16: retenção automática via cron do Vercel ────────────────
 app.get("/api/retention", async (req, res) => {
-  const cronHeader = req.headers["x-vercel-cron"];
-  const cronSecret = process.env.CRON_SECRET;
-  const authHeader = req.headers.authorization;
-  // Com CRON_SECRET definido, só a Vercel (que envia o Bearer) passa — o header
-  // x-vercel-cron pode ser forjado por qualquer um.
-  const ok = cronSecret ? authHeader === `Bearer ${cronSecret}` : cronHeader === "1";
-  if (!ok) return res.status(401).json({ error: "unauthorized" });
+  if (!isCronRequest(req)) return res.status(401).json({ error: "unauthorized" });
   if (!supabaseAdmin) return res.json({ status: "supabase_not_configured" });
 
   const now = new Date();
@@ -2656,8 +2668,8 @@ app.get("/api/supabase/keep-alive", async (req, res) => {
 
   try {
     const { data, error } = await supabaseAdmin
-      .from("ApexEnem_progress")
-      .select("email")
+      .from("profiles")
+      .select("id", { head: true, count: "exact" })
       .limit(1);
 
     if (error) {
