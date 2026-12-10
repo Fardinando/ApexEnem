@@ -40,8 +40,8 @@ function Watermark({ name, id }: { name: string; id: string }) {
         {linhas.map((l) => (
           <div
             key={l}
-            className="flex gap-12 whitespace-nowrap text-[10px] font-semibold text-white/25 sm:gap-16 sm:text-xs md:text-sm"
-            style={{ marginLeft: l % 2 ? '-6rem' : '0', textShadow: '0 1px 1px rgba(0,0,0,0.35)' }}
+            className="flex gap-12 whitespace-nowrap text-[10px] font-semibold text-white/[0.17] sm:gap-16 sm:text-xs md:text-sm"
+            style={{ marginLeft: l % 2 ? '-6rem' : '0', textShadow: '0 1px 1px rgba(0,0,0,0.22)' }}
           >
             {porLinha.map((k) => <span key={k}>{texto}</span>)}
           </div>
