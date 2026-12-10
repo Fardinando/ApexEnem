@@ -25,26 +25,28 @@ const formatDuration = (s: number) => {
 };
 
 /**
- * Marca d'água por cima do vídeo com o nome completo e o ID do aluno.
- * Muda de lugar a cada 15 s para não poder ser cortada numa gravação de tela.
+ * Marca d'água fixa com o nome completo e o ID do aluno, repetida na diagonal
+ * pelo vídeo inteiro: não há canto livre para cortar numa gravação de tela.
  * Fica dentro do contêiner que vai para tela cheia, então aparece também nela.
  */
 function Watermark({ name, id }: { name: string; id: string }) {
-  const [pos, setPos] = useState({ top: 12, left: 8 });
-  useEffect(() => {
-    const move = () => setPos({ top: 5 + Math.random() * 90, left: 3 + Math.random() * 94 });
-    move();
-    const t = window.setInterval(move, 15000);
-    return () => window.clearInterval(t);
-  }, []);
+  const texto = `${name} · ID ${id}`;
+  const linhas = Array.from({ length: 18 }, (_, i) => i);
+  const porLinha = Array.from({ length: 8 }, (_, i) => i);
   return (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none absolute max-w-[95%] select-none rounded px-2 py-1 text-center text-[11px] font-semibold text-white/60 transition-[top,left,transform] duration-[2000ms] motion-reduce:transition-none sm:text-sm"
-      // translate na mesma proporção: a marca nunca sai do vídeo, em qualquer tamanho de tela
-      style={{ top: `${pos.top}%`, left: `${pos.left}%`, transform: `translate(-${pos.left}%, -${pos.top}%)`, textShadow: '0 1px 2px rgba(0,0,0,0.8)' }}
-    >
-      {name} · ID {id}
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 select-none overflow-hidden">
+      {/* camada maior que o vídeo e girada: as linhas cobrem até os cantos */}
+      <div className="absolute left-1/2 top-1/2 flex w-[250%] -translate-x-1/2 -translate-y-1/2 -rotate-[30deg] flex-col gap-10 sm:gap-14">
+        {linhas.map((l) => (
+          <div
+            key={l}
+            className="flex gap-12 whitespace-nowrap text-[10px] font-semibold text-white/25 sm:gap-16 sm:text-xs md:text-sm"
+            style={{ marginLeft: l % 2 ? '-6rem' : '0', textShadow: '0 1px 1px rgba(0,0,0,0.35)' }}
+          >
+            {porLinha.map((k) => <span key={k}>{texto}</span>)}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
