@@ -7,7 +7,7 @@ A imagem e o som dos vídeos não são editados. Muda só o formato: HLS 720p co
 
 - O bucket é **privado**. O ApexEnem só entrega a playlist ao aluno logado, com links que expiram em 3 h.
 - Cada vídeo tem uma **chave AES-128 própria**, guardada no Supabase (tabela `video_keys`) e entregue só a quem está logado. Link copiado ou arquivo baixado não toca sem ela.
-- A **marca d'água** com o nome completo e o ID do aluno fica por cima do player e muda de lugar a cada 15 s. Se alguém gravar a tela, ela aparece na gravação.
+- A **marca d'água** com o nome completo e o ID do aluno fica fixa, repetida em diagonal por todo o vídeo (também em tela cheia). Se alguém gravar a tela, ela aparece em qualquer recorte da gravação.
 - Nada impede 100% uma gravação de tela. A marca d'água existe para identificar quem gravou.
 
 ## 1. Onde guardar os vídeos (uma vez)
