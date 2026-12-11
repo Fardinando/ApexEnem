@@ -173,6 +173,16 @@ object Backend {
         }, true)
     }
 
+    /** Upload no Supabase Storage (bucket avatars) e devolve a URL publica. */
+    suspend fun storageUpload(bucket: String, path: String, bytes: ByteArray, contentType: String): String {
+        execute({ t ->
+            Request.Builder().url("$sbUrl/storage/v1/object/$bucket/$path").addHeader("apikey", sbKey)
+                .addHeader("Authorization", "Bearer ${t ?: sbKey}").addHeader("x-upsert", "true").addHeader("cache-control", "3600")
+                .post(bytes.toRequestBody(contentType.toMediaType())).build()
+        }, true)
+        return "$sbUrl/storage/v1/object/public/$bucket/$path"
+    }
+
     /** GET cru (texto) na API — usado no export LGPD. */
     suspend fun apiGetText(path: String): String = execute({ t -> apiReq(path, t).get().build() }, true)
 

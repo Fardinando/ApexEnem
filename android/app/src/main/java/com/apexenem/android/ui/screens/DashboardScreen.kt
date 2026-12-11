@@ -83,6 +83,7 @@ fun DashboardScreen(userName: String = "Estudante") {
     ) {
         WelcomeHeader(data.name ?: userName, data.target)
         StreakFlameCard(streakDays = data.streak, level = lvl.first, levelTitle = levelTitle(lvl.first), xpProgress = lvl.third, currentXp = data.xp, nextXp = lvl.second)
+        TriWidget(data.tri)
         StatsGrid(totalEssays = data.essays.size, avgEssayScore = avgEssay, totalSimulados = data.simulados.size, avgCorrectRate = avgSim)
         if (essayScores.isNotEmpty()) {
             EvolucaoRedacaoCard(scores = essayScores.take(8).reversed())
@@ -240,39 +241,30 @@ private fun StatBox(label: String, value: String, sub: String, icon: ImageVector
 }
 
 @Composable
-private fun TriWidget() {
-    SectionCard(icon = Icons.Outlined.TrackChanges, iconColor = ApexColors.Blue600, title = "Nota TRI", badge = "ESCALA ENEM") {
-        val subjects = listOf(
-            Triple("MATEMÁTICA", 580, Emerald500),
-            Triple("HUMANAS", 540, ApexColors.Blue600),
-            Triple("NATUREZA", 510, Amber500),
-            Triple("LINGUAGENS", 560, Purple500),
-        )
+internal fun TriWidget(tri: Map<String, Pair<Int?, Int>>) {
+    SectionCard(icon = Icons.Outlined.TrackChanges, iconColor = ApexColors.Blue600, title = "Nota TRI (estimativa)", badge = "ESCALA ENEM") {
+        val items = com.apexenem.android.data.Tri.SUBJECTS.map { it to (tri[it] ?: (null to 0)) }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TriChip(subjects[0], Modifier.weight(1f))
-                TriChip(subjects[1], Modifier.weight(1f))
+            items.chunked(2).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { (name, v) -> TriChip(name, v.first, v.second, Modifier.weight(1f)) }
+                }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TriChip(subjects[2], Modifier.weight(1f))
-                TriChip(subjects[3], Modifier.weight(1f))
-            }
+            Text("Calculada pelo modelo TRI (3 parâmetros) com suas respostas em simulados e questões IA. Mínimo de 3 respostas por área. Não é a nota oficial do INEP.", fontSize = 9.sp, color = ApexColors.Slate400, lineHeight = 12.sp)
         }
     }
 }
 
 @Composable
-private fun TriChip(data: Triple<String, Int, Color>, modifier: Modifier = Modifier) {
+private fun TriChip(name: String, score: Int?, n: Int, modifier: Modifier = Modifier) {
+    val color = when { score == null -> ApexColors.Slate400; score < 400 -> Red500; score < 500 -> Amber500; score < 600 -> Emerald500; score < 700 -> ApexColors.Blue600; else -> Purple500 }
     Column(
-        modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(ApexColors.Slate50)
-            .padding(12.dp),
+        modifier.clip(RoundedCornerShape(12.dp)).background(ApexColors.Slate50).padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(data.first, fontSize = 9.sp, color = ApexColors.Slate400, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-        Text(data.second.toString(), fontSize = 18.sp, fontWeight = FontWeight.Black, color = data.third)
-        Text(if (data.second >= 550) "Bom" else "Em progresso", fontSize = 9.sp, color = data.third)
+        Text(name.uppercase(), fontSize = 9.sp, color = ApexColors.Slate400, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+        Text(score?.toString() ?: "—", fontSize = 18.sp, fontWeight = FontWeight.Black, color = color)
+        Text(if (score == null) "$n/3 respostas" else com.apexenem.android.data.Tri.label(score) + " · $n resp.", fontSize = 9.sp, color = color)
     }
 }
 
@@ -646,6 +638,7 @@ data class LogItem(val type: String, val title: String, val desc: String, val da
 data class DashData(
     val name: String?, val target: Int?, val streak: Int, val longestStreak: Int, val xp: Int,
     val essays: List<EssayItem>, val simulados: List<Pair<String, Int>>, val logs: List<LogItem>,
+    val tri: Map<String, Pair<Int?, Int>> = emptyMap(), val avatar: String? = null,
 )
 
 internal suspend fun loadDashboard(): DashData = kotlinx.coroutines.coroutineScope {
@@ -655,12 +648,14 @@ internal suspend fun loadDashboard(): DashData = kotlinx.coroutines.coroutineSco
     val ess = async { runCatching { B.sbSelect("essay_corrections", "user_id=eq.$uid&select=title,score,date,competencies&order=created_at.desc") }.getOrElse { kotlinx.serialization.json.JsonArray(emptyList()) } }
     val sims = async { runCatching { B.sbSelect("simulado_history", "user_id=eq.$uid&select=subject,scorePercent&order=created_at.desc") }.getOrElse { kotlinx.serialization.json.JsonArray(emptyList()) } }
     val logs = async { runCatching { B.sbSelect("activity_logs", "user_id=eq.$uid&select=type,title,description,date&order=created_at.desc&limit=10") }.getOrElse { kotlinx.serialization.json.JsonArray(emptyList()) } }
+    val tri = async { com.apexenem.android.data.Tri.profile() }
     val p = prof.await()
     DashData(
         name = p.str("name"), target = p.int("target_score"),
         streak = p.int("streak") ?: 1, longestStreak = p.int("longest_streak") ?: 0, xp = p.int("total_xp") ?: 0,
         essays = ess.await().map { e -> EssayItem(e.str("title") ?: "Redação", e.int("score") ?: 0, e.str("date") ?: "", e.arr("competencies").map { it.int("score") ?: 0 }) },
         simulados = sims.await().map { (it.str("subject") ?: "Geral") to (it.int("scorePercent") ?: 0) },
+        tri = tri.await(), avatar = p.str("avatar"),
         logs = logs.await().map { LogItem(it.str("type") ?: "", it.str("title") ?: "", it.str("description") ?: "", it.str("date")?.take(10) ?: "") },
     )
 }

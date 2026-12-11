@@ -92,7 +92,7 @@ private fun Modifier.horizontalScrollSafe() = this.then(Modifier.horizontalScrol
 data class McQuestion(val statement: String, val options: List<String>, val correct: Int, val explanation: String, val topic: String? = null)
 
 @Composable
-fun McQuestionCard(index: Int, q: McQuestion, onAnswered: (Boolean) -> Unit = {}) {
+fun McQuestionCard(index: Int, q: McQuestion, onChoice: (Int) -> Unit = {}, onAnswered: (Boolean) -> Unit = {}) {
     var chosen by remember(q) { mutableStateOf<Int?>(null) }
     ApexCard {
         Text("QUESTÃO $index" + (q.topic?.let { " · ${it.uppercase()}" } ?: ""), fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate400)
@@ -108,7 +108,7 @@ fun McQuestionCard(index: Int, q: McQuestion, onAnswered: (Boolean) -> Unit = {}
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(ApexColors.Slate50)
                     .border(if (answered && (i == q.correct || i == chosen)) 2.dp else 1.dp, border, RoundedCornerShape(12.dp))
-                    .clickable(enabled = !answered) { chosen = i; onAnswered(i == q.correct) }.padding(12.dp),
+                    .clickable(enabled = !answered) { chosen = i; onChoice(i); onAnswered(i == q.correct) }.padding(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(letter, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, color = ApexColors.Blue600)

@@ -47,7 +47,10 @@ import androidx.compose.ui.unit.sp
 import com.apexenem.android.ui.theme.ApexColors
 import com.apexenem.android.data.int
 import com.apexenem.android.data.str
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 
 private val Amber500 = Color(0xFFF59E0B)
 private val Emerald500 = Color(0xFF10B981)
@@ -71,6 +74,20 @@ fun PerfilScreen(
             val w = com.apexenem.android.data.Backend.apiGet("/api/wallet").let { (it as kotlinx.serialization.json.JsonObject)["wallet"] }
             wallet = (w.str("plan") ?: "free") to (w.int("coins") ?: 0)
         }
+    }
+    var avatar by remember { mutableStateOf<String?>(null) }
+    var uploading by remember { mutableStateOf(false) }
+    var avatarErr by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(d) { if (avatar == null) avatar = d?.avatar }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) { uploading = true; avatarErr = null; scope.launch {
+            runCatching { uploadAvatar(ctx, uri) }.onSuccess { avatar = it }.onFailure { avatarErr = "Falha ao enviar a foto: ${it.message}" }
+            uploading = false
+        } }
     }
     val essays = d?.essays.orEmpty(); val sims = d?.simulados.orEmpty()
     val avgEssay = if (essays.isEmpty()) 0 else essays.map { it.score }.average().toInt()
@@ -105,10 +122,14 @@ fun PerfilScreen(
                     Modifier
                         .size(68.dp)
                         .clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(ApexColors.Blue600, Indigo600))),
+                        .background(Brush.linearGradient(listOf(ApexColors.Blue600, Indigo600)))
+                        .clickable(enabled = !uploading) { picker.launch("image/*") },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(initials, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                    if (avatar != null) coil.compose.AsyncImage(model = avatar, contentDescription = "Foto de perfil",
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    else Text(initials, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                    if (uploading) CircularProgressIndicator(Modifier.size(28.dp), color = Color.White, strokeWidth = 2.dp)
                 }
                 Column(Modifier.weight(1f)) {
                     Text(d?.name ?: userName, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate800)
@@ -120,8 +141,9 @@ fun PerfilScreen(
                         wallet?.let { Pill("${it.second} MOEDAS", Emerald500) }
                     }
                 }
-                Icon(Icons.Outlined.Edit, null, tint = ApexColors.Slate400)
+                IconButton(onClick = { picker.launch("image/*") }) { Icon(Icons.Outlined.Edit, "Trocar foto", tint = ApexColors.Slate400) }
             }
+            avatarErr?.let { Text(it, color = Red500, fontSize = 11.sp, modifier = Modifier.padding(start = 18.dp, bottom = 12.dp)) }
         }
 
         // Stats detalhadas grid
@@ -178,6 +200,8 @@ fun PerfilScreen(
                 }
             }
         }
+
+        d?.let { TriWidget(it.tri) }
 
         // Aparência (tema)
         SectionCard(icon = Icons.Outlined.SettingsBrightness, iconColor = Indigo600, title = "Aparência", subtitle = "Modo claro, escuro ou seguir o sistema") {
@@ -385,4 +409,22 @@ private fun SectionCard(
             content()
         }
     }
+}
+
+
+/** Reduz para 512px, JPEG, envia ao bucket avatars e grava profiles.avatar (igual uploadAvatar do web). */
+private suspend fun uploadAvatar(ctx: android.content.Context, uri: android.net.Uri): String {
+    val B = com.apexenem.android.data.Backend
+    val uid = B.userId() ?: throw Exception("sessão inválida")
+    val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val src = ctx.contentResolver.openInputStream(uri)!!.use { android.graphics.BitmapFactory.decodeStream(it) } ?: throw Exception("imagem inválida")
+        val side = minOf(src.width, src.height)
+        val sq = android.graphics.Bitmap.createBitmap(src, (src.width - side) / 2, (src.height - side) / 2, side, side)
+        val out = java.io.ByteArrayOutputStream()
+        android.graphics.Bitmap.createScaledBitmap(sq, 512, 512, true).compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
+        out.toByteArray()
+    }
+    val url = B.storageUpload("avatars", "$uid/avatar-${System.currentTimeMillis()}.jpg", bytes, "image/jpeg")
+    B.sbPatch("profiles", "id=eq.$uid", kotlinx.serialization.json.buildJsonObject { put("avatar", kotlinx.serialization.json.JsonPrimitive(url)) })
+    return url
 }

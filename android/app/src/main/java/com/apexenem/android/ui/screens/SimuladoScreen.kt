@@ -66,6 +66,11 @@ fun SimuladoScreen() {
         phase = Phase.Result
         scope.launch {
             runCatching { saveSimulado(scorePercent, subject) }
+            // TRI: so com materia definida (no "Geral" a API nao informa a area de cada questao)
+            if (subject in com.apexenem.android.data.Tri.SUBJECTS) com.apexenem.android.data.Tri.save(
+                questions.indices.filter { answered[it] != null }.map { Triple(questions[it].id, answered[it]!! to questions[it].correct, subject) },
+                "simulado", com.apexenem.android.data.Tri.SIMULADO,
+            )
             com.apexenem.android.data.Gamification.awardXp(com.apexenem.android.data.Gamification.xpForSimulado(scorePercent))
         }
     }

@@ -41,13 +41,14 @@ import com.apexenem.android.data.arr
 import com.apexenem.android.data.int
 import com.apexenem.android.data.str
 import com.apexenem.android.ui.components.ShimmerBox
+import com.apexenem.android.ui.components.findActivity
 import com.apexenem.android.ui.theme.ApexColors
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 
 private val AREAS = listOf("Matemática", "Humanas", "Natureza", "Linguagens")
 
-data class VideoLesson(val id: String, val title: String, val area: String, val topic: String?, val durationS: Int)
+data class VideoLesson(val id: String, val title: String, val area: String, val topic: String?, val durationS: Int, val hasCaptions: Boolean = false)
 data class Lesson(
     val title: String, val subtitle: String, val intro: String,
     val content: List<Pair<String, String>>, val tips: List<String>, val mistakes: List<String>, val review: List<String>,
@@ -177,7 +178,7 @@ private fun VideoaulasList(onPlay: (VideoLesson) -> Unit) {
     LaunchedEffect(Unit) {
         try {
             videos = Backend.apiGet("/api/videos").arr("videos").map {
-                VideoLesson(it.str("id") ?: "", it.str("title") ?: "", it.str("area") ?: "", it.str("topic"), it.int("duration_s") ?: 0)
+                VideoLesson(it.str("id") ?: "", it.str("title") ?: "", it.str("area") ?: "", it.str("topic"), it.int("duration_s") ?: 0, it.str("has_captions") == "true")
             }
         } catch (e: Exception) { err = e.message }
     }
@@ -213,21 +214,43 @@ private fun VideoCard(v: VideoLesson, onClick: () -> Unit) {
 @Composable
 private fun VideoPlayerScreen(v: VideoLesson, userName: String, userId: String, onBack: () -> Unit) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val activity = remember { ctx.findActivity() }
     var token by remember { mutableStateOf<String?>(null) }
+    var captionFile by remember { mutableStateOf<java.io.File?>(null) }
+    var ready by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { token = Backend.accessToken() }
+    var fullscreen by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        token = Backend.accessToken()
+        // Legenda: baixada com login e entregue ao player como arquivo local (igual ao web).
+        if (v.hasCaptions) runCatching {
+            val vtt = Backend.apiGetText("/api/videos/${v.id}/captions.vtt")
+            java.io.File(ctx.cacheDir, "cap-${v.id}.vtt").apply { writeText(vtt) }
+        }.onSuccess { captionFile = it }
+        ready = true
+    }
 
     val apiHost = remember { Uri.parse(BuildConfig.API_URL).host }
-    val player = remember(token) {
-        token?.let { t ->
+    val player = remember(token, ready) {
+        val t = token
+        if (!ready || t == null) null else {
             // Bearer so para a nossa API (playlist e chave AES). Os pedacos do R2 vao com link assinado, sem header.
-            val http = DefaultHttpDataSource.Factory()
-            val factory = ResolvingDataSource.Factory(http) { spec ->
+            val base = androidx.media3.datasource.DefaultDataSource.Factory(ctx, DefaultHttpDataSource.Factory())
+            val factory = ResolvingDataSource.Factory(base) { spec ->
                 if (spec.uri.host == apiHost) spec.withAdditionalHeaders(mapOf("Authorization" to "Bearer $t")) else spec
             }
-            ExoPlayer.Builder(ctx).build().apply {
-                setMediaSource(HlsMediaSource.Factory(factory).createMediaSource(MediaItem.fromUri("${BuildConfig.API_URL.trimEnd('/')}/api/videos/${v.id}/playlist.m3u8")))
+            val item = MediaItem.Builder()
+                .setUri("${BuildConfig.API_URL.trimEnd('/')}/api/videos/${v.id}/playlist.m3u8")
+                .setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
+                .setSubtitleConfigurations(listOfNotNull(captionFile?.let {
+                    MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(it))
+                        .setMimeType(androidx.media3.common.MimeTypes.TEXT_VTT).setLanguage("pt")
+                        .setLabel("Português").setSelectionFlags(androidx.media3.common.C.SELECTION_FLAG_DEFAULT).build()
+                }))
+                .build()
+            ExoPlayer.Builder(ctx).setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(factory)).build().apply {
+                setMediaItem(item)
                 addListener(object : androidx.media3.common.Player.Listener {
                     override fun onPlayerError(e: androidx.media3.common.PlaybackException) {
                         error = "Não foi possível carregar esta videoaula. Tente de novo em instantes."
@@ -237,17 +260,64 @@ private fun VideoPlayerScreen(v: VideoLesson, userName: String, userId: String, 
             }
         }
     }
-    DisposableEffect(player) { onDispose { player?.release() } }
+    val scope = rememberCoroutineScope()
+    DisposableEffect(player) {
+        onDispose {
+            player?.let { p ->
+                val min = (p.currentPosition / 60000).toInt()
+                if (min > 0) scope.launch { SalasTracking.track("video_minutes", min) }
+                p.release()
+            }
+        }
+    }
+
+    // Tela cheia: paisagem + esconde barras do sistema
+    DisposableEffect(fullscreen) {
+        val act = activity
+        if (act != null) {
+            val ctl = androidx.core.view.WindowCompat.getInsetsController(act.window, act.window.decorView)
+            if (fullscreen) {
+                act.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                ctl.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                ctl.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            } else {
+                act.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                ctl.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            }
+        }
+        onDispose {
+            if (fullscreen && act != null) {
+                act.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                androidx.core.view.WindowCompat.getInsetsController(act.window, act.window.decorView).show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+    BackHandler(enabled = fullscreen) { fullscreen = false }
+
+    val playerBox: @Composable (Modifier) -> Unit = { mod ->
+        Box(mod.background(Color.Black)) {
+            if (player != null) AndroidView(
+                factory = { PlayerView(it).apply {
+                    this.player = player
+                    setShowSubtitleButton(true)
+                    setFullscreenButtonClickListener { fs -> fullscreen = fs }
+                } },
+                update = { it.setFullscreenButtonState(fullscreen) },
+                modifier = Modifier.fillMaxSize(),
+            ) else CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
+            Watermark("$userName · ID $userId")
+        }
+    }
+
+    if (fullscreen) { playerBox(Modifier.fillMaxSize()); return }
 
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.statusBarsPadding()) {
             IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, "Voltar", tint = Color.White) }
             Text(v.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
         }
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-            if (player != null) AndroidView(factory = { PlayerView(it).apply { this.player = player } }, modifier = Modifier.fillMaxSize())
-            Watermark("$userName · ID $userId")
-        }
+        playerBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+        if (v.hasCaptions) Text("Legendas em português disponíveis (botão CC).", color = Color(0xFF94A3B8), fontSize = 11.sp, modifier = Modifier.padding(16.dp, 8.dp))
         error?.let { Text(it, color = Color(0xFFFCA5A5), fontSize = 12.sp, modifier = Modifier.padding(16.dp)) }
     }
 }

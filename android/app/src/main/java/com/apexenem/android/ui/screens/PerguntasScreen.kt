@@ -48,7 +48,12 @@ fun PerguntasScreen() {
         }
         ErrorText(err)
         if (questions.isNotEmpty()) Text("Acertos: $acertos de ${questions.size}", fontSize = 12.sp, color = ApexColors.Slate500)
-        questions.forEachIndexed { i, q -> McQuestionCard(i + 1, q) { ok -> if (ok) acertos++ } }
+        questions.forEachIndexed { i, q ->
+            McQuestionCard(i + 1, q, onChoice = { chosen ->
+                if (chosen == q.correct) acertos++
+                scope.launch { Tri.save(listOf(Triple("ai-${q.statement.hashCode()}", ('A' + chosen).toString() to ('A' + q.correct).toString(), area)), "pergunta-ia", Tri.AI) }
+            })
+        }
         if (questions.isNotEmpty()) Text("Questões geradas por IA — simulação, podem conter imprecisões.", fontSize = 10.sp, color = ApexColors.Slate400)
         Spacer(Modifier.height(16.dp))
     }
