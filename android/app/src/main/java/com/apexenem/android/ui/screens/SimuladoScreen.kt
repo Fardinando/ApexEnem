@@ -40,8 +40,8 @@ fun SimuladoScreen() {
     var started by rememberSaveable { mutableStateOf(false) }
     var currentIdx by rememberSaveable { mutableStateOf(0) }
     val total = 10
-    val answered = rememberSaveable { mutableStateMapOf<Int, String>() }
-    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    val answered = remember { mutableStateMapOf<Int, String>() }
+    var selected by remember { mutableStateOf<String?>(null) }
 
     if (!started) {
         SimuladoConfig(onStart = { started = true })

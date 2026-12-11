@@ -74,7 +74,13 @@ private val Typography = androidx.compose.material3.Typography(
 )
 
 @Composable
-fun ApexEnemTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun ApexEnemTheme(content: @Composable () -> Unit) {
+    val systemDark = isSystemInDarkTheme()
+    val darkTheme = when (ThemePrefs.mode) {
+        ThemeMode.System -> systemDark
+        ThemeMode.Light -> false
+        ThemeMode.Dark -> true
+    }
     MaterialTheme(
         colorScheme = if (darkTheme) DarkScheme else LightScheme,
         typography = Typography,

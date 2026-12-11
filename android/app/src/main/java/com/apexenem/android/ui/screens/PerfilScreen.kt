@@ -22,8 +22,18 @@ import androidx.compose.material.icons.outlined.TrackChanges
 import androidx.compose.material.icons.outlined.TrendingDown
 import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.WorkspacePremium
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.SettingsBrightness
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.clickable
+import com.apexenem.android.ui.theme.ThemeMode
+import com.apexenem.android.ui.theme.ThemePrefs
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -168,6 +178,39 @@ fun PerfilScreen(onLogout: () -> Unit) {
                             Text(score.toString(), fontSize = 14.sp, fontWeight = FontWeight.Black, color = color, modifier = Modifier.width(44.dp))
                         }
                         Text(if (score >= 550) "Bom" else "Em progresso", fontSize = 9.sp, color = color, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        // Aparência (tema)
+        SectionCard(icon = Icons.Outlined.SettingsBrightness, iconColor = Indigo600, title = "Aparência", subtitle = "Modo claro, escuro ou seguir o sistema") {
+            val options = listOf(
+                Triple(ThemeMode.Light, "Claro", Icons.Outlined.LightMode),
+                Triple(ThemeMode.Dark, "Escuro", Icons.Outlined.DarkMode),
+                Triple(ThemeMode.System, "Sistema", Icons.Outlined.SettingsBrightness),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                options.forEach { (mode, label, icon) ->
+                    val selected = ThemePrefs.mode == mode
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (selected) ApexColors.Blue600.copy(alpha = 0.08f) else ApexColors.Slate50)
+                            .border(1.dp, if (selected) ApexColors.Blue600 else ApexColors.Slate200, RoundedCornerShape(10.dp))
+                            .clickable { ThemePrefs.mode = mode }
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(icon, null, tint = if (selected) ApexColors.Blue600 else ApexColors.Slate500, modifier = Modifier.size(18.dp))
+                        Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (selected) ApexColors.Blue600 else ApexColors.Slate800, modifier = Modifier.weight(1f))
+                        RadioButton(
+                            selected = selected,
+                            onClick = { ThemePrefs.mode = mode },
+                            colors = RadioButtonDefaults.colors(selectedColor = ApexColors.Blue600, unselectedColor = ApexColors.Slate400),
+                        )
                     }
                 }
             }
