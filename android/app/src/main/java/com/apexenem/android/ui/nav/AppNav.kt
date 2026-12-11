@@ -113,7 +113,7 @@ fun AppNavHost() {
             popEnterTransition = { enter() },
             popExitTransition = { exit() },
         ) {
-            composable(Dest.Dashboard.route) { DashboardScreen() }
+            composable(Dest.Dashboard.route) { DashboardScreen(userName = session.name ?: "Estudante") }
             composable(Dest.Redacao.route) { RedacaoScreen() }
             composable(Dest.Simulado.route) { SimuladoScreen() }
             composable(Dest.Aulas.route) { AulasScreen() }

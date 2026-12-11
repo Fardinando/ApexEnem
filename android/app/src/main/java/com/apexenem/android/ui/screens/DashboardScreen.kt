@@ -35,6 +35,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.apexenem.android.ui.theme.ApexColors
+import com.apexenem.android.data.arr
+import com.apexenem.android.data.int
+import com.apexenem.android.data.str
+import kotlinx.coroutines.async
 import kotlin.math.cos
 import kotlin.math.PI
 import kotlin.math.sin
@@ -50,7 +54,25 @@ private val Indigo600 = Color(0xFF4F46E5)
 private val Purple500 = Color(0xFFA855F7)
 
 @Composable
-fun DashboardScreen(userName: String = "Fernando") {
+fun DashboardScreen(userName: String = "Estudante") {
+    var d by remember { mutableStateOf<DashData?>(null) }
+    var err by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        try { d = loadDashboard() } catch (e: Exception) { err = e.message }
+    }
+    val data = d
+    if (data == null) {
+        Box(Modifier.fillMaxSize().background(ApexColors.Slate50), contentAlignment = Alignment.Center) {
+            if (err != null) Text(err!!, color = Red500, fontSize = 12.sp, modifier = Modifier.padding(24.dp))
+            else CircularProgressIndicator(color = ApexColors.Blue600)
+        }
+        return
+    }
+    val lvl = levelFromXp(data.xp)
+    val essayScores = data.essays.map { it.score }
+    val avgEssay = if (essayScores.isEmpty()) 0 else essayScores.average().toInt()
+    val avgSim = if (data.simulados.isEmpty()) 0 else data.simulados.map { it.second }.average().toInt()
+    val compAvg = (0 until 5).map { i -> data.essays.mapNotNull { it.comps.getOrNull(i) }.let { if (it.isEmpty()) 0 else it.average().toInt() } }
     Column(
         Modifier
             .fillMaxSize()
@@ -59,23 +81,24 @@ fun DashboardScreen(userName: String = "Fernando") {
             .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        WelcomeHeader(userName)
-        StreakFlameCard(streakDays = 7, level = 3, levelTitle = "Dedicado", xpProgress = 0.42f, currentXp = 420, nextXp = 1000)
-        StatsGrid(totalEssays = 5, avgEssayScore = 820, totalSimulados = 12, avgCorrectRate = 73)
-        TriWidget()
-        EvolucaoRedacaoCard(scores = listOf(640, 720, 760, 780, 820))
-        RadarCompetenciasCard(values = listOf(180, 160, 180, 160, 140))
-        FeedAtividadesCard()
+        WelcomeHeader(data.name ?: userName, data.target)
+        StreakFlameCard(streakDays = data.streak, level = lvl.first, levelTitle = levelTitle(lvl.first), xpProgress = lvl.third, currentXp = data.xp, nextXp = lvl.second)
+        StatsGrid(totalEssays = data.essays.size, avgEssayScore = avgEssay, totalSimulados = data.simulados.size, avgCorrectRate = avgSim)
+        if (essayScores.isNotEmpty()) {
+            EvolucaoRedacaoCard(scores = essayScores.take(8).reversed())
+            RadarCompetenciasCard(values = compAvg)
+        }
+        FeedAtividadesCard(data.logs)
         DicaIaCard()
-        ConquistasCard()
-        DesempenhoMateriasCard()
-        TodasRedacoesCard()
+        ConquistasCard(data, avgEssay)
+        DesempenhoMateriasCard(data.simulados)
+        TodasRedacoesCard(data.essays)
         Spacer(Modifier.height(24.dp))
     }
 }
 
 @Composable
-private fun WelcomeHeader(userName: String) {
+private fun WelcomeHeader(userName: String, target: Int?) {
     Column {
         Row(
             Modifier.fillMaxWidth(),
@@ -84,7 +107,7 @@ private fun WelcomeHeader(userName: String) {
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    "Boa tarde, $userName!",
+                    "${saudacao()}, ${userName.substringBefore(" ")}!",
                     fontSize = 22.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = ApexColors.Slate800,
@@ -112,7 +135,7 @@ private fun WelcomeHeader(userName: String) {
                 Icon(Icons.Outlined.TrendingUp, null, tint = Color(0xFFDBEAFE), modifier = Modifier.size(22.dp))
                 Column {
                     Text("FOCO NO SONHO", fontSize = 9.sp, color = Color.White.copy(alpha = 0.85f), fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Monospace)
-                    Text("Simulando 920 pontos", fontSize = 13.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(if (target != null) "Meta: $target pontos" else "Defina sua meta no perfil", fontSize = 13.sp, color = Color.White, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -364,14 +387,12 @@ private fun RadarCompetenciasCard(values: List<Int>) {
 }
 
 @Composable
-private fun FeedAtividadesCard() {
+private fun FeedAtividadesCard(logs: List<LogItem>) {
     SectionCard(icon = Icons.Outlined.TrendingUp, iconColor = ApexColors.Blue600, title = "Feed de Atividades", subtitle = "Histórico de rotina de estudos", badge = "ATIVO") {
-        val events = listOf(
-            FeedEvent("Redação corrigida", "Nota 820 na proposta 'Desinformação digital'", "há 2h", ApexColors.Blue600),
-            FeedEvent("Simulado Linguagens", "Acerto 72% em 45 questões", "há 1d", Indigo600),
-            FeedEvent("Ofensiva ativa", "7 dias seguidos — mantém o fogo!", "há 1d", Amber500),
-            FeedEvent("Onboarding concluído", "Perfil completo pra IA adaptativa", "há 5d", Emerald500),
-        )
+        val events = logs.take(6).map { l ->
+            FeedEvent(l.title, l.desc, l.date, when (l.type) { "essay", "redacao" -> ApexColors.Blue600; "simulado" -> Indigo600; else -> Emerald500 })
+        }
+        if (events.isEmpty()) Text("Nenhuma atividade ainda. Corrija uma redação ou faça um simulado!", fontSize = 11.sp, color = ApexColors.Slate500)
         Column(Modifier.fillMaxWidth().padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             events.forEach { ev ->
                 Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -460,16 +481,18 @@ private fun PillButton(text: String, color: Color, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun ConquistasCard() {
-    SectionCard(icon = Icons.Outlined.EmojiEvents, iconColor = Amber500, title = "Conquistas", subtitle = "4 de 9", badge = "44%") {
-        val achievements = listOf(
-            Triple("📚", "Primeira Redação", true),
-            Triple("🎯", "5 Simulados", true),
-            Triple("🔥", "7 dias seguidos", true),
-            Triple("⭐", "Nota 800+", true),
-            Triple("🏆", "Nota 900+", false),
-            Triple("🎓", "20 Simulados", false),
-        )
+private fun ConquistasCard(d: DashData, avgEssay: Int) {
+    val best = d.essays.maxOfOrNull { it.score } ?: 0
+    val achievements = listOf(
+        Triple("📚", "Primeira Redação", d.essays.isNotEmpty()),
+        Triple("🎯", "5 Simulados", d.simulados.size >= 5),
+        Triple("🔥", "7 dias seguidos", d.longestStreak >= 7 || d.streak >= 7),
+        Triple("⭐", "Nota 800+", best >= 800),
+        Triple("🏆", "Nota 900+", best >= 900),
+        Triple("🎓", "20 Simulados", d.simulados.size >= 20),
+    )
+    val n = achievements.count { it.third }
+    SectionCard(icon = Icons.Outlined.EmojiEvents, iconColor = Amber500, title = "Conquistas", subtitle = "$n de ${achievements.size}", badge = "${n * 100 / achievements.size}%") {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             achievements.chunked(3).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -504,13 +527,14 @@ private fun AchievementTile(emoji: String, title: String, unlocked: Boolean, mod
 }
 
 @Composable
-private fun DesempenhoMateriasCard() {
+private fun DesempenhoMateriasCard(sims: List<Pair<String, Int>>) {
     SectionCard(icon = Icons.Outlined.BarChart, iconColor = Purple500, title = "Desempenho por Matéria", subtitle = "Média de acertos por área") {
+        fun avg(sub: String) = sims.filter { it.first == sub }.map { it.second }.let { if (it.isEmpty()) 0 else it.average().toInt() }
         val subjects = listOf(
-            Triple("MATEMÁTICA", 78, ApexColors.Blue600),
-            Triple("HUMANAS", 85, Purple500),
-            Triple("NATUREZA", 62, Emerald500),
-            Triple("LINGUAGENS", 72, Amber500),
+            Triple("MATEMÁTICA", avg("Matemática"), ApexColors.Blue600),
+            Triple("HUMANAS", avg("Humanas"), Purple500),
+            Triple("NATUREZA", avg("Natureza"), Emerald500),
+            Triple("LINGUAGENS", avg("Linguagens"), Amber500),
         )
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             subjects.forEach { (name, pct, color) ->
@@ -536,17 +560,13 @@ private fun DesempenhoMateriasCard() {
 }
 
 @Composable
-private fun TodasRedacoesCard() {
-    SectionCard(icon = Icons.Outlined.Description, iconColor = ApexColors.Blue600, title = "Todas as Redações", subtitle = "5 corrigidas") {
-        val essays = listOf(
-            Triple("Desinformação digital no Brasil", 820, Emerald500),
-            Triple("Impactos da IA no trabalho", 780, Amber500),
-            Triple("Preservação ambiental na Amazônia", 760, Amber500),
-            Triple("Saúde mental dos jovens", 720, Amber500),
-            Triple("Mobilidade urbana", 640, Red500),
-        )
+private fun TodasRedacoesCard(list: List<EssayItem>) {
+    SectionCard(icon = Icons.Outlined.Description, iconColor = ApexColors.Blue600, title = "Todas as Redações", subtitle = "${list.size} corrigidas") {
+        if (list.isEmpty()) Text("Nenhuma redação corrigida ainda.", fontSize = 11.sp, color = ApexColors.Slate500)
+        val essays = list.map { e -> Triple(e.title, e.score, when { e.score >= 800 -> Emerald500; e.score >= 600 -> Amber500; else -> Red500 }) }
+        val dates = list.map { it.date }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            essays.forEach { (title, score, color) ->
+            essays.forEachIndexed { idx, (title, score, color) ->
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -567,7 +587,7 @@ private fun TodasRedacoesCard() {
                     }
                     Column(Modifier.weight(1f)) {
                         Text(title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ApexColors.Slate800, maxLines = 1)
-                        Text("há 3 dias", fontSize = 9.sp, color = ApexColors.Slate400)
+                        Text(dates[idx], fontSize = 9.sp, color = ApexColors.Slate400)
                     }
                 }
             }
@@ -617,3 +637,51 @@ private fun SectionCard(
     }
 }
 
+
+
+// ---------------------------------------------------------------- dados reais (Supabase via RLS)
+
+data class EssayItem(val title: String, val score: Int, val date: String, val comps: List<Int>)
+data class LogItem(val type: String, val title: String, val desc: String, val date: String)
+data class DashData(
+    val name: String?, val target: Int?, val streak: Int, val longestStreak: Int, val xp: Int,
+    val essays: List<EssayItem>, val simulados: List<Pair<String, Int>>, val logs: List<LogItem>,
+)
+
+private suspend fun loadDashboard(): DashData = kotlinx.coroutines.coroutineScope {
+    val B = com.apexenem.android.data.Backend
+    val uid = B.userId() ?: throw Exception("Sessão inválida. Entre novamente.")
+    val prof = async { runCatching { B.sbSelect("profiles", "id=eq.$uid&select=*").firstOrNull() }.getOrNull() }
+    val ess = async { runCatching { B.sbSelect("essay_corrections", "user_id=eq.$uid&select=title,score,date,competencies&order=created_at.desc") }.getOrElse { kotlinx.serialization.json.JsonArray(emptyList()) } }
+    val sims = async { runCatching { B.sbSelect("simulado_history", "user_id=eq.$uid&select=subject,scorePercent&order=created_at.desc") }.getOrElse { kotlinx.serialization.json.JsonArray(emptyList()) } }
+    val logs = async { runCatching { B.sbSelect("activity_logs", "user_id=eq.$uid&select=type,title,description,date&order=created_at.desc&limit=10") }.getOrElse { kotlinx.serialization.json.JsonArray(emptyList()) } }
+    val p = prof.await()
+    DashData(
+        name = p.str("name"), target = p.int("target_score"),
+        streak = p.int("streak") ?: 1, longestStreak = p.int("longest_streak") ?: 0, xp = p.int("total_xp") ?: 0,
+        essays = ess.await().map { e -> EssayItem(e.str("title") ?: "Redação", e.int("score") ?: 0, e.str("date") ?: "", e.arr("competencies").map { it.int("score") ?: 0 }) },
+        simulados = sims.await().map { (it.str("subject") ?: "Geral") to (it.int("scorePercent") ?: 0) },
+        logs = logs.await().map { LogItem(it.str("type") ?: "", it.str("title") ?: "", it.str("description") ?: "", it.str("date")?.take(10) ?: "") },
+    )
+}
+
+private val LEVELS = intArrayOf(0, 100, 250, 500, 800, 1200, 1700, 2300, 3000, 3800, 4700, 5700, 6800, 8000, 9500, 11000, 13000, 15000, 17500, 20000)
+
+/** (nivel, proximo limiar, progresso 0..1) — igual getLevelFromXp do web. */
+private fun levelFromXp(xp: Int): Triple<Int, Int, Float> {
+    var level = 0
+    for (i in 1 until LEVELS.size) { if (xp >= LEVELS[i]) level = i else break }
+    val cur = LEVELS[level]
+    val next = LEVELS.getOrElse(level + 1) { LEVELS.last() + 5000 }
+    return Triple(level + 1, next, ((xp - cur).toFloat() / (next - cur)).coerceIn(0f, 1f))
+}
+
+private fun levelTitle(l: Int) = when {
+    l <= 2 -> "Calouro"; l <= 5 -> "Estudante"; l <= 8 -> "Disciplinado"; l <= 12 -> "Experiente"
+    l <= 15 -> "Mestre"; l <= 18 -> "Lenda"; else -> "Apex Master"
+}
+
+private fun saudacao(): String {
+    val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+    return when { h < 12 -> "Bom dia"; h < 18 -> "Boa tarde"; else -> "Boa noite" }
+}

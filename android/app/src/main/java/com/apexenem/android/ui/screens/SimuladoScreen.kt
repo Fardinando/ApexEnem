@@ -28,6 +28,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.apexenem.android.ui.theme.ApexColors
+import com.apexenem.android.data.Backend
+import com.apexenem.android.data.arr
+import com.apexenem.android.data.str
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 private val Emerald500 = Color(0xFF10B981)
 private val Emerald600 = Color(0xFF059669)
@@ -35,33 +41,135 @@ private val Amber500 = Color(0xFFF59E0B)
 private val Red500 = Color(0xFFEF4444)
 private val Red600 = Color(0xFFDC2626)
 
+data class SimQ(
+    val id: String, val statement: String, val image: String?,
+    val options: List<Triple<String, String, String?>>, val correct: String,
+)
+
+private enum class Phase { Config, Loading, Active, Result }
+
 @Composable
 fun SimuladoScreen() {
-    var started by rememberSaveable { mutableStateOf(false) }
-    var currentIdx by rememberSaveable { mutableStateOf(0) }
-    val total = 10
+    var phase by remember { mutableStateOf(Phase.Config) }
+    var subject by rememberSaveable { mutableStateOf("Geral") }
+    var count by rememberSaveable { mutableStateOf(10) }
+    var questions by remember { mutableStateOf<List<SimQ>>(emptyList()) }
+    var currentIdx by remember { mutableStateOf(0) }
     val answered = remember { mutableStateMapOf<Int, String>() }
-    var selected by remember { mutableStateOf<String?>(null) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var scorePercent by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
 
-    if (!started) {
-        SimuladoConfig(onStart = { started = true })
-    } else {
-        SimuladoActive(
+    fun finish() {
+        val correct = questions.indices.count { answered[it] == questions[it].correct }
+        scorePercent = if (questions.isEmpty()) 0 else Math.round(correct * 100f / questions.size)
+        phase = Phase.Result
+        scope.launch { runCatching { saveSimulado(scorePercent, subject) } }
+    }
+
+    when (phase) {
+        Phase.Config, Phase.Loading -> SimuladoConfig(
+            subject = subject, count = count, loading = phase == Phase.Loading, errorMsg = errorMsg,
+            onSubject = { subject = it }, onCount = { count = it },
+            onStart = {
+                errorMsg = null; phase = Phase.Loading
+                scope.launch {
+                    try {
+                        val qs = fetchQuestions(subject, count)
+                        if (qs.isEmpty()) throw Exception("Nenhuma questão encontrada para este filtro.")
+                        questions = qs; answered.clear(); currentIdx = 0; phase = Phase.Active
+                    } catch (e: Exception) {
+                        errorMsg = e.message ?: "Não foi possível carregar questões."; phase = Phase.Config
+                    }
+                }
+            },
+        )
+        Phase.Active -> SimuladoActive(
+            question = questions[currentIdx], subject = subject,
             currentIdx = currentIdx,
-            total = total,
+            total = questions.size,
             answered = answered,
             selected = answered[currentIdx],
-            onSelect = { letter -> answered[currentIdx] = letter; selected = letter },
+            onSelect = { letter -> answered[currentIdx] = letter },
             onPrev = { if (currentIdx > 0) currentIdx-- },
-            onNext = { if (currentIdx < total - 1) currentIdx++ },
+            onNext = { if (currentIdx < questions.size - 1) currentIdx++ },
             onGoTo = { currentIdx = it },
-            onFinish = { started = false; answered.clear() },
+            onFinish = { finish() },
+        )
+        Phase.Result -> SimuladoResult(questions, answered, scorePercent, subject) { phase = Phase.Config }
+    }
+}
+
+private suspend fun fetchQuestions(subject: String, count: Int): List<SimQ> {
+    val r = Backend.apiGet("/api/enem-questions?subject=${java.net.URLEncoder.encode(subject, "UTF-8")}&count=$count", authed = false)
+    r.str("error")?.let { if (r.arr("questions").isEmpty()) throw Exception(it) }
+    return r.arr("questions").map { q ->
+        SimQ(
+            id = q.str("id") ?: "",
+            statement = q.str("statement") ?: "",
+            image = q.str("image"),
+            options = q.arr("options").map { o -> Triple(o.str("letter") ?: "?", o.str("text") ?: "", o.str("image")) },
+            correct = q.str("correctAnswer") ?: "",
         )
     }
 }
 
+/** Igual App.tsx handleSaveSimulado: simulado_history + activity_logs. */
+private suspend fun saveSimulado(scorePercent: Int, subject: String) {
+    val uid = Backend.userId() ?: return
+    val date = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale("pt", "BR")).format(java.util.Date())
+    Backend.sbInsert("simulado_history", buildJsonObject {
+        put("user_id", uid); put("scorePercent", scorePercent); put("date", date); put("subject", subject)
+    })
+    Backend.sbInsert("activity_logs", buildJsonObject {
+        put("id", "act-${System.currentTimeMillis()}"); put("user_id", uid); put("type", "simulado")
+        put("title", "Simulado Finalizado"); put("description", "Matéria: $subject. Acerto: $scorePercent%.")
+        put("timeAgo", "Agora mesmo"); put("date", java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date()))
+    }, upsertOn = "id")
+}
+
 @Composable
-private fun SimuladoConfig(onStart: () -> Unit) {
+private fun SimuladoResult(questions: List<SimQ>, answered: Map<Int, String>, score: Int, subject: String, onRestart: () -> Unit) {
+    val color = when { score >= 70 -> Emerald600; score >= 40 -> Amber500; else -> Red600 }
+    Column(
+        Modifier.fillMaxSize().background(ApexColors.Slate50).verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color.White),
+            border = androidx.compose.foundation.BorderStroke(1.dp, ApexColors.Slate200), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("RESULTADO · ${subject.uppercase()}", fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate500)
+                Text("$score%", fontSize = 52.sp, fontWeight = FontWeight.Black, color = color)
+                val ok = questions.indices.count { answered[it] == questions[it].correct }
+                Text("$ok de ${questions.size} acertos", fontSize = 12.sp, color = ApexColors.Slate500)
+            }
+        }
+        questions.forEachIndexed { i, q ->
+            val mine = answered[i]
+            val right = mine == q.correct
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White)
+                    .border(1.dp, if (right) Emerald500 else Red500.copy(alpha = 0.5f), RoundedCornerShape(12.dp)).padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("${i + 1}", fontWeight = FontWeight.Black, color = ApexColors.Slate600, fontFamily = FontFamily.Monospace)
+                Text(q.statement.lineSequence().firstOrNull().orEmpty(), fontSize = 11.sp, color = ApexColors.Slate800, maxLines = 2, modifier = Modifier.weight(1f))
+                Text("${mine ?: "—"} / ${q.correct}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (right) Emerald600 else Red600, fontFamily = FontFamily.Monospace)
+            }
+        }
+        Button(onClick = onRestart, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = ApexColors.Blue600)) {
+            Text("NOVO SIMULADO", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun SimuladoConfig(
+    subject: String, count: Int, loading: Boolean, errorMsg: String?,
+    onSubject: (String) -> Unit, onCount: (Int) -> Unit, onStart: () -> Unit,
+) {
     Column(
         Modifier
             .fillMaxSize()
@@ -84,6 +192,8 @@ private fun SimuladoConfig(onStart: () -> Unit) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("ÁREA DE CONHECIMENTO", fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate500)
                 val areas = listOf(
+                    Triple("Geral", "EN", ApexColors.Slate600),
+                    Triple("Recomendado", "IA", Color(0xFF6366F1)),
                     Triple("Matemática", "MT", ApexColors.Blue600),
                     Triple("Humanas", "CH", Color(0xFFA855F7)),
                     Triple("Natureza", "CN", Emerald500),
@@ -92,12 +202,14 @@ private fun SimuladoConfig(onStart: () -> Unit) {
                 areas.chunked(2).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         row.forEach { (name, code, color) ->
+                            val sel = subject == name || (name == "Recomendado" && subject == "Geral" && false)
                             Column(
                                 Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(ApexColors.Slate50)
-                                    .border(1.dp, ApexColors.Slate200, RoundedCornerShape(12.dp))
+                                    .background(if (sel) color.copy(alpha = 0.08f) else ApexColors.Slate50)
+                                    .border(if (sel) 2.dp else 1.dp, if (sel) color else ApexColors.Slate200, RoundedCornerShape(12.dp))
+                                    .clickable { onSubject(if (name == "Recomendado") "Geral" else name) }
                                     .padding(14.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
@@ -125,16 +237,19 @@ private fun SimuladoConfig(onStart: () -> Unit) {
                             Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (n == 10) ApexColors.Blue600 else ApexColors.Slate50)
-                                .border(1.dp, if (n == 10) ApexColors.Blue600 else ApexColors.Slate200, RoundedCornerShape(10.dp))
+                                .background(if (n == count) ApexColors.Blue600 else ApexColors.Slate50)
+                                .border(1.dp, if (n == count) ApexColors.Blue600 else ApexColors.Slate200, RoundedCornerShape(10.dp))
+                                .clickable { onCount(n) }
                                 .padding(vertical = 10.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(n.toString(), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (n == 10) Color.White else ApexColors.Slate600)
+                            Text(n.toString(), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (n == count) Color.White else ApexColors.Slate600)
                         }
                     }
                 }
 
+                errorMsg?.let { Text(it, color = Red600, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                Text("Questões oficiais do ENEM (2020–2023) · 3 min por questão", fontSize = 10.sp, color = ApexColors.Slate400)
                 // Aviso antibatota (amber)
                 Row(
                     Modifier
@@ -159,13 +274,14 @@ private fun SimuladoConfig(onStart: () -> Unit) {
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF21C55D), Color(0xFF04A753))))
-                        .clickable { onStart() }
+                        .clickable(enabled = !loading) { onStart() }
                         .padding(vertical = 14.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Outlined.PlayArrow, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        Text("INICIAR SIMULADO", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        if (loading) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                        else Icon(Icons.Outlined.PlayArrow, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Text(if (loading) "CARREGANDO QUESTÕES DO ENEM…" else "INICIAR SIMULADO", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     }
                 }
             }
@@ -176,16 +292,18 @@ private fun SimuladoConfig(onStart: () -> Unit) {
 
 @Composable
 private fun SimuladoActive(
+    question: SimQ, subject: String,
     currentIdx: Int, total: Int,
     answered: Map<Int, String>, selected: String?,
     onSelect: (String) -> Unit, onPrev: () -> Unit, onNext: () -> Unit, onGoTo: (Int) -> Unit, onFinish: () -> Unit,
 ) {
-    val timeLeft = remember { mutableStateOf(45 * 60 + 23) }
+    val timeLeft = remember { mutableStateOf(total * 3 * 60) }
     LaunchedEffect(Unit) {
         while (timeLeft.value > 0) {
             kotlinx.coroutines.delay(1000)
             timeLeft.value -= 1
         }
+        onFinish() // tempo esgotado: finaliza como no web
     }
     val m = timeLeft.value / 60
     val s = timeLeft.value % 60
@@ -234,7 +352,7 @@ private fun SimuladoActive(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("QUESTÃO ${currentIdx + 1} DE $total", fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate400)
-                    Text("LINGUAGENS", fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate400)
+                    Text(subject.uppercase(), fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate400)
                 }
                 // Nav dots
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -272,18 +390,12 @@ private fun SimuladoActive(
                 }
                 Divider(color = ApexColors.Slate200)
                 // Enunciado
-                Text(
-                    "Leia o texto abaixo. A charge publicada na edição de novembro de 2025 faz referência direta ao fenômeno das bolhas de filtro no ambiente digital. Considerando o contexto comunicativo e os recursos de linguagem empregados, pode-se afirmar que o autor pretende:",
-                    fontSize = 13.sp, color = ApexColors.Slate800, lineHeight = 19.sp,
-                )
+                Text(question.statement, fontSize = 13.sp, color = ApexColors.Slate800, lineHeight = 19.sp)
+                question.image?.let {
+                    coil.compose.AsyncImage(model = it, contentDescription = null, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)))
+                }
 
-                listOf(
-                    "A" to "defender o uso irrestrito das redes sociais como espaço de informação.",
-                    "B" to "criticar o isolamento ideológico provocado pela personalização algorítmica.",
-                    "C" to "ironizar a qualidade dos conteúdos jornalísticos tradicionais.",
-                    "D" to "expor o despreparo dos usuários frente às novas tecnologias.",
-                    "E" to "enaltecer o papel das plataformas digitais na democratização do saber.",
-                ).forEach { (letter, text) ->
+                question.options.forEach { (letter, text, optImage) ->
                     val isSel = selected == letter
                     Row(
                         Modifier
@@ -305,7 +417,10 @@ private fun SimuladoActive(
                         ) {
                             Text(letter, fontSize = 12.sp, fontWeight = FontWeight.Black, color = if (isSel) Color.White else ApexColors.Slate600, fontFamily = FontFamily.Monospace)
                         }
-                        Text(text, fontSize = 12.sp, color = ApexColors.Slate800, lineHeight = 17.sp, modifier = Modifier.weight(1f))
+                        Column(Modifier.weight(1f)) {
+                            if (text.isNotBlank()) Text(text, fontSize = 12.sp, color = ApexColors.Slate800, lineHeight = 17.sp)
+                            optImage?.let { coil.compose.AsyncImage(model = it, contentDescription = null, modifier = Modifier.fillMaxWidth()) }
+                        }
                     }
                 }
 
