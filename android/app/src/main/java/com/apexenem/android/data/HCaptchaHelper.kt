@@ -1,6 +1,6 @@
 package com.apexenem.android.data
 
-import android.app.Activity
+import androidx.fragment.app.FragmentActivity
 import com.apexenem.android.BuildConfig
 import com.hcaptcha.sdk.HCaptcha
 import com.hcaptcha.sdk.HCaptchaConfig
@@ -14,7 +14,7 @@ object HCaptchaHelper {
     val isEnabled: Boolean get() = siteKey.isNotBlank()
 
     /** Mostra o desafio hCaptcha e devolve o token (ou null se falhar/cancelar). */
-    suspend fun verify(activity: Activity, darkTheme: Boolean = false): String? {
+    suspend fun verify(activity: FragmentActivity, darkTheme: Boolean = false): String? {
         if (!isEnabled) return null
         return suspendCancellableCoroutine { cont ->
             val config = HCaptchaConfig.builder()
@@ -31,7 +31,7 @@ object HCaptchaHelper {
             client.addOnFailureListener { _ ->
                 if (cont.isActive) cont.resume(null)
             }
-            client.verifyWithHCaptcha()
+            runCatching { client.verifyWithHCaptcha() }.onFailure { if (cont.isActive) cont.resume(null) }
         }
     }
 }

@@ -5,6 +5,9 @@
     <application
         android:allowBackup="true"
         android:label="ApexEnem"
+        android:icon="@drawable/logo_favicon"
+        android:roundIcon="@drawable/logo_favicon"
+        android:usesCleartextTraffic="false"
         android:supportsRtl="true"
         android:theme="@style/Theme.ApexEnem">
         <meta-data

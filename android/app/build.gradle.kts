@@ -23,8 +23,8 @@ android {
         applicationId = "com.apexenem.android"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.3.0"
+        versionCode = (secret("APEX_VERSION_CODE", "4")).toInt()
+        versionName = "1.0.0"
 
         buildConfigField("String", "SUPABASE_URL", "\"${secret("APEX_SUPABASE_URL")}\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${secret("APEX_SUPABASE_ANON_KEY")}\"")
@@ -34,9 +34,24 @@ android {
 
         manifestPlaceholders["admobAppId"] = secret("ADMOB_APP_ID", "ca-app-pub-0000000000000000~0000000000")
     }
+    // Assinatura de release (Play Store). Keystore fica FORA do git; caminhos/senhas em local.properties.
+    val releaseStore = secret("APEX_KEYSTORE_FILE")
+    signingConfigs {
+        if (releaseStore.isNotBlank()) {
+            create("release") {
+                storeFile = file(releaseStore)
+                storePassword = secret("APEX_KEYSTORE_PASSWORD")
+                keyAlias = secret("APEX_KEY_ALIAS")
+                keyPassword = secret("APEX_KEY_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (releaseStore.isNotBlank()) signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {
@@ -70,6 +85,11 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.play.services.ads)
     implementation(libs.hcaptcha.sdk)
+    implementation(libs.androidx.appcompat)
+    implementation(libs.androidx.fragment.ktx)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.exoplayer.hls)
+    implementation(libs.media3.ui)
 
     debugImplementation(libs.androidx.ui.tooling)
 }

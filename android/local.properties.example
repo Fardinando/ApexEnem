@@ -9,3 +9,12 @@ APEX_API_URL=https://apexenem.com.br
 APEX_IA_URL=https://apexenem-ia.onrender.com
 APEX_HCAPTCHA_SITE_KEY=sua-hcaptcha-site-key-publica
 ADMOB_APP_ID=ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY
+
+# Release (Play Store). Gere a keystore uma vez e GUARDE o arquivo fora do repo:
+# keytool -genkeypair -v -keystore C:\keys\apexenem.jks -keyalg RSA -keysize 2048 -validity 10000 -alias apexenem
+APEX_KEYSTORE_FILE=C:/keys/apexenem.jks
+APEX_KEYSTORE_PASSWORD=
+APEX_KEY_ALIAS=apexenem
+APEX_KEY_PASSWORD=
+# Incremente a cada upload na Play Console
+APEX_VERSION_CODE=4

@@ -84,8 +84,12 @@ fun LoginScreen(onEnter: () -> Unit) {
             // Se hCaptcha estiver configurado, pede o token primeiro.
             var captcha: String? = null
             if (HCaptchaHelper.isEnabled) {
-                val activity = ctx as? Activity
-                if (activity != null) {
+                val activity = ctx.findFragmentActivity()
+                if (activity == null) {
+                    loading = false
+                    errorMsg = "Não foi possível abrir a verificação hCaptcha."
+                    return@launch
+                } else {
                     captcha = HCaptchaHelper.verify(activity)
                     if (captcha == null) {
                         loading = false
@@ -483,3 +487,9 @@ private fun OutlinedField(
     )
 }
 
+
+private tailrec fun android.content.Context.findFragmentActivity(): androidx.fragment.app.FragmentActivity? = when (this) {
+    is androidx.fragment.app.FragmentActivity -> this
+    is android.content.ContextWrapper -> baseContext.findFragmentActivity()
+    else -> null
+}
