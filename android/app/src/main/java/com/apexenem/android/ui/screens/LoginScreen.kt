@@ -2,124 +2,405 @@ package com.apexenem.android.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import com.apexenem.android.ui.components.Logo
+import com.apexenem.android.ui.components.LogoVariant
 import com.apexenem.android.ui.theme.ApexColors
+
+// Cores exatas do AuthView web: bg-gradient-to-br from-[#1b1574] via-[#3525cd] to-[#712ae2]
+private val HeroStart = Color(0xFF1B1574)
+private val HeroMid   = Color(0xFF3525CD)
+private val HeroEnd   = Color(0xFF712AE2)
+private val HeroAccent = Color(0xFFDAD7FF)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginScreen(onEnter: () -> Unit) {
+    var isLogin by rememberSaveable { mutableStateOf(true) }
     var email by rememberSaveable { mutableStateOf("") }
     var senha by rememberSaveable { mutableStateOf("") }
+    var nome by rememberSaveable { mutableStateOf("") }
+    var showPassword by rememberSaveable { mutableStateOf(false) }
+    var acceptedTerms by rememberSaveable { mutableStateOf(false) }
 
-    Box(
+    Column(
         Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(ApexColors.Dark, ApexColors.Slate900, ApexColors.Dark)
-                )
-            )
+            .background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState()),
     ) {
+        // Hero gradiente (equivalente à coluna 5 do AuthView web, adaptada pra largura total mobile)
+        HeroSection()
+
+        // Card do formulário (equivalente à coluna 7 do AuthView)
         Column(
             Modifier
-                .fillMaxSize()
-                .padding(horizontal = 24.dp)
-                .padding(top = 80.dp, bottom = 32.dp),
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(top = 20.dp, bottom = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(
-                Modifier
-                    .size(72.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Brush.linearGradient(listOf(ApexColors.Blue600, ApexColors.Purple600))),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("A", color = androidx.compose.ui.graphics.Color.White, fontSize = 40.sp, fontWeight = FontWeight.Black)
-            }
-            Spacer(Modifier.height(24.dp))
-            Text(
-                "Suba sua nota no ENEM estudando só o que você erra",
-                color = ApexColors.Slate100,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.ExtraBold,
-                textAlign = TextAlign.Center,
-                lineHeight = 28.sp,
-            )
+            Logo(variant = LogoVariant.Horizontal, modifier = Modifier.height(40.dp))
             Spacer(Modifier.height(8.dp))
             Text(
-                "10 IAs corrigindo redação. Simulados com TRI oficial. Grátis.",
-                color = ApexColors.Slate400,
-                textAlign = TextAlign.Center,
+                "Bem-vindo à excelência na preparação para o ENEM",
                 fontSize = 13.sp,
+                color = ApexColors.Slate500,
+                modifier = Modifier.padding(horizontal = 24.dp),
             )
 
-            Spacer(Modifier.height(48.dp))
-            OutlinedTextField(
-                value = email,
-                onValueChange = { email = it },
-                label = { Text("E-mail") },
-                leadingIcon = { Icon(Icons.Outlined.Email, null) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                singleLine = true,
+            Spacer(Modifier.height(20.dp))
+
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 2.dp,
+                border = androidx.compose.foundation.BorderStroke(1.dp, ApexColors.Slate200),
                 modifier = Modifier.fillMaxWidth(),
-                colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedTextColor = ApexColors.Slate100,
-                    focusedTextColor = ApexColors.Slate100,
-                ),
-            )
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = senha,
-                onValueChange = { senha = it },
-                label = { Text("Senha") },
-                leadingIcon = { Icon(Icons.Outlined.Lock, null) },
-                visualTransformation = PasswordVisualTransformation(),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedTextColor = ApexColors.Slate100,
-                    focusedTextColor = ApexColors.Slate100,
-                ),
-            )
-            Spacer(Modifier.height(24.dp))
-            Button(
-                onClick = onEnter,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                shape = RoundedCornerShape(14.dp),
             ) {
-                Text("Entrar", fontWeight = FontWeight.Bold)
-                Spacer(Modifier.width(6.dp))
-                Icon(Icons.Outlined.ArrowForward, null)
+                Column(Modifier.padding(20.dp)) {
+                    // Tab Login / Cadastro (idêntico ao web)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(ApexColors.Slate100)
+                            .padding(4.dp),
+                    ) {
+                        TabPill(text = "Login", selected = isLogin, modifier = Modifier.weight(1f)) { isLogin = true }
+                        TabPill(text = "Cadastro", selected = !isLogin, modifier = Modifier.weight(1f)) { isLogin = false }
+                    }
+
+                    Spacer(Modifier.height(20.dp))
+
+                    if (!isLogin) {
+                        FieldLabel("Nome Completo")
+                        OutlinedField(
+                            value = nome, onValueChange = { nome = it },
+                            placeholder = "Seu nome completo",
+                            leading = Icons.Outlined.Person,
+                        )
+                        Spacer(Modifier.height(14.dp))
+                    }
+
+                    FieldLabel("E-mail")
+                    OutlinedField(
+                        value = email, onValueChange = { email = it },
+                        placeholder = "nome@exemplo.com",
+                        leading = Icons.Outlined.Email,
+                        keyboardType = KeyboardType.Email,
+                    )
+                    Spacer(Modifier.height(14.dp))
+
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        FieldLabel("Senha")
+                        if (isLogin) {
+                            Text(
+                                "Esqueci minha senha",
+                                fontSize = 11.sp,
+                                color = ApexColors.Blue600,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                    OutlinedField(
+                        value = senha, onValueChange = { senha = it },
+                        placeholder = "••••••••",
+                        leading = Icons.Outlined.Lock,
+                        trailing = if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                        onTrailingClick = { showPassword = !showPassword },
+                        keyboardType = KeyboardType.Password,
+                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                    )
+
+                    if (!isLogin) {
+                        Spacer(Modifier.height(14.dp))
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(ApexColors.Slate100)
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Checkbox(
+                                checked = acceptedTerms,
+                                onCheckedChange = { acceptedTerms = it },
+                                colors = CheckboxDefaults.colors(checkedColor = ApexColors.Blue600),
+                            )
+                            Text(
+                                "Li e aceito os Termos de Uso e a Política de Privacidade do ApexEnem.",
+                                fontSize = 11.sp,
+                                color = ApexColors.Slate600,
+                                lineHeight = 15.sp,
+                                modifier = Modifier.padding(start = 4.dp, top = 12.dp),
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(18.dp))
+                    Button(
+                        onClick = onEnter,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ApexColors.Blue600,
+                            contentColor = Color.White,
+                        ),
+                    ) {
+                        Text(if (isLogin) "Entrar" else "Criar Conta", fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(6.dp))
+                        Icon(Icons.Outlined.ArrowForward, null)
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                        Text(
+                            if (isLogin) "Não tem uma conta? " else "Já possui conta? ",
+                            fontSize = 12.sp, color = ApexColors.Slate400,
+                        )
+                        Text(
+                            if (isLogin) "Cadastrar-se" else "Entrar na conta",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = ApexColors.Blue600,
+                            modifier = Modifier.clickable { isLogin = !isLogin },
+                        )
+                    }
+                }
             }
-            Spacer(Modifier.height(12.dp))
-            TextButton(onClick = onEnter, modifier = Modifier.fillMaxWidth()) {
-                Text("Criar conta grátis", color = ApexColors.Blue400)
-            }
-            Spacer(Modifier.weight(1f))
+
+            Spacer(Modifier.height(14.dp))
             Text(
-                "Sem cartão. Sem período de teste. Grátis de verdade.",
-                color = ApexColors.Slate500,
-                fontSize = 11.sp,
-                textAlign = TextAlign.Center,
+                "Estude com IAs de ponta para a Apex Enem.",
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace,
+                color = ApexColors.Slate400,
             )
         }
     }
 }
+
+@Composable
+private fun HeroSection() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(380.dp)
+            .background(Brush.linearGradient(listOf(HeroStart, HeroMid, HeroEnd))),
+    ) {
+        // Grid pattern + círculos tracejados (equivalente ao SVG grid do web)
+        Canvas(Modifier.fillMaxSize()) {
+            val stepPx = 40.dp.toPx()
+            val gridColor = Color.White.copy(alpha = 0.10f)
+            var x = 0f
+            while (x < size.width) {
+                drawLine(gridColor, Offset(x, 0f), Offset(x, size.height), 1f)
+                x += stepPx
+            }
+            var y = 0f
+            while (y < size.height) {
+                drawLine(gridColor, Offset(0f, y), Offset(size.width, y), 1f)
+                y += stepPx
+            }
+            // Dois círculos tracejados grandes (iguais ao SVG do web)
+            drawCircle(
+                color = Color.White.copy(alpha = 0.18f),
+                radius = size.minDimension * 0.4f,
+                center = Offset(size.width * 0.2f, size.height * 0.3f),
+                style = Stroke(width = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 15f))),
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.12f),
+                radius = size.minDimension * 0.5f,
+                center = Offset(size.width * 0.8f, size.height * 0.75f),
+                style = Stroke(width = 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 10f))),
+            )
+        }
+
+        // Blob accent (equivalente ao bg-[#712ae2] rounded-full blur-[120px] opacity-40)
+        Box(
+            Modifier
+                .align(Alignment.TopStart)
+                .offset(x = (-80).dp, y = 60.dp)
+                .size(220.dp)
+                .background(HeroEnd.copy(alpha = 0.35f), shape = androidx.compose.foundation.shape.CircleShape),
+        )
+
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+        ) {
+            // Logo invertida (brightness-0 invert do web)
+            Logo(
+                variant = LogoVariant.FaviconA,
+                modifier = Modifier.height(32.dp),
+                colorFilter = ColorFilter.tint(Color.White),
+            )
+
+            Spacer(Modifier.weight(1f))
+
+            Text(
+                "Alcance seu ápice no ENEM",
+                color = Color.White,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.ExtraBold,
+                lineHeight = 34.sp,
+            )
+            Spacer(Modifier.height(6.dp))
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.White.copy(alpha = 0.12f))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    "com ApexEnem",
+                    color = HeroAccent,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "Plataforma inteligente com correção de redações por IA e simulados personalizados.",
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+            )
+            Spacer(Modifier.height(18.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                HeroFeatureCard("✨", "Correção Instantânea", "Análise por IA seguindo a Cartilha 2025.", Modifier.weight(1f))
+                HeroFeatureCard("📈", "Evolução Monitorada", "Sua pontuação crescendo a cada simulado.", Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "PLATAFORMA EDUCACIONAL ADAPTATIVA © 2026",
+                color = Color.White.copy(alpha = 0.6f),
+                fontSize = 9.sp,
+                fontFamily = FontFamily.Monospace,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HeroFeatureCard(emoji: String, title: String, subtitle: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White.copy(alpha = 0.12f))
+            .padding(12.dp),
+    ) {
+        Text(emoji, fontSize = 20.sp)
+        Spacer(Modifier.height(4.dp))
+        Text(title, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(2.dp))
+        Text(subtitle, color = Color.White.copy(alpha = 0.72f), fontSize = 10.sp, lineHeight = 13.sp)
+    }
+}
+
+@Composable
+private fun TabPill(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) MaterialTheme.colorScheme.surface else Color.Transparent)
+            .clickable { onClick() }
+            .padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+            fontSize = 13.sp,
+            color = if (selected) ApexColors.Blue600 else ApexColors.Slate500,
+        )
+    }
+}
+
+@Composable
+private fun FieldLabel(text: String) {
+    Text(text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = ApexColors.Slate600)
+    Spacer(Modifier.height(4.dp))
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OutlinedField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    leading: androidx.compose.ui.graphics.vector.ImageVector,
+    trailing: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    onTrailingClick: (() -> Unit)? = null,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        placeholder = { Text(placeholder, fontSize = 13.sp, color = ApexColors.Slate400) },
+        leadingIcon = { Icon(leading, null, tint = ApexColors.Slate400, modifier = Modifier.size(18.dp)) },
+        trailingIcon = if (trailing != null) {
+            {
+                Icon(
+                    trailing, null,
+                    tint = ApexColors.Slate400,
+                    modifier = Modifier.size(18.dp).clickable { onTrailingClick?.invoke() },
+                )
+            }
+        } else null,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        visualTransformation = visualTransformation,
+        singleLine = true,
+        shape = RoundedCornerShape(12.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = ApexColors.Blue600,
+            unfocusedBorderColor = ApexColors.Slate200,
+            focusedContainerColor = ApexColors.Slate50,
+            unfocusedContainerColor = ApexColors.Slate50,
+        ),
+        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, color = ApexColors.Slate800),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
