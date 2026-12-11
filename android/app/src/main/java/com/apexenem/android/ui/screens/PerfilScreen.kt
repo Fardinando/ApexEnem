@@ -45,6 +45,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.apexenem.android.ui.theme.ApexColors
+import com.apexenem.android.data.int
+import com.apexenem.android.data.str
+import androidx.compose.runtime.LaunchedEffect
 
 private val Amber500 = Color(0xFFF59E0B)
 private val Emerald500 = Color(0xFF10B981)
@@ -60,7 +63,25 @@ fun PerfilScreen(
     userEmail: String = "",
     onLogout: () -> Unit,
 ) {
-    val initials = userName.trim().split(" ").let {
+    var d by remember { mutableStateOf<DashData?>(null) }
+    var wallet by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    LaunchedEffect(Unit) {
+        runCatching { d = loadDashboard() }
+        runCatching {
+            val w = com.apexenem.android.data.Backend.apiGet("/api/wallet").let { (it as kotlinx.serialization.json.JsonObject)["wallet"] }
+            wallet = (w.str("plan") ?: "free") to (w.int("coins") ?: 0)
+        }
+    }
+    val essays = d?.essays.orEmpty(); val sims = d?.simulados.orEmpty()
+    val avgEssay = if (essays.isEmpty()) 0 else essays.map { it.score }.average().toInt()
+    val avgSim = if (sims.isEmpty()) 0 else sims.map { it.second }.average().toInt()
+    val xp = d?.xp ?: 0
+    val nivel = levelFromXp(xp).first
+    val plan = wallet?.first ?: "free"
+    val planName = when (plan) { "pro" -> "PRO"; "apex" -> "APEX"; else -> "FREE" }
+    fun subjAvg(sub: String) = sims.filter { it.first == sub }.map { it.second }.let { if (it.isEmpty()) null else it.average().toInt() }
+    val bySubject = listOf("Matemática", "Humanas", "Natureza", "Linguagens").mapNotNull { n -> subjAvg(n)?.let { n.uppercase() to it } }
+    val initials = (d?.name ?: userName).trim().split(" ").let {
         if (it.size == 1) it[0].take(2).uppercase()
         else (it.first().take(1) + it.last().take(1)).uppercase()
     }
@@ -90,12 +111,13 @@ fun PerfilScreen(
                     Text(initials, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(userName, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate800)
+                    Text(d?.name ?: userName, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate800)
                     Text(userEmail, fontSize = 11.sp, color = ApexColors.Slate500)
                     Spacer(Modifier.height(4.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Pill("PLANO FREE", ApexColors.Blue600)
-                        Pill("NÍVEL 3", Amber500)
+                        Pill("PLANO $planName", ApexColors.Blue600)
+                        Pill("NÍVEL $nivel", Amber500)
+                        wallet?.let { Pill("${it.second} MOEDAS", Emerald500) }
                     }
                 }
                 Icon(Icons.Outlined.Edit, null, tint = ApexColors.Slate400)
@@ -105,14 +127,14 @@ fun PerfilScreen(
         // Stats detalhadas grid
         SectionCard(icon = Icons.Outlined.TrendingUp, iconColor = Emerald500, title = "Estatísticas Detalhadas") {
             val stats = listOf(
-                StatRow(Icons.Outlined.TrackChanges, "Total de Redações", "5", ApexColors.Blue600),
-                StatRow(Icons.Outlined.Star, "Nota Média Redação", "820", Amber500),
-                StatRow(Icons.Outlined.BarChart, "Simulados Feitos", "12", Purple500),
-                StatRow(Icons.Outlined.TrackChanges, "Acerto Médio", "73%", Emerald500),
-                StatRow(Icons.Outlined.Bolt, "Sequência Atual", "7 dias", Orange500),
-                StatRow(Icons.Outlined.TrendingUp, "Total de XP", "420", ApexColors.Blue600),
-                StatRow(Icons.Outlined.EmojiEvents, "Nível Atual", "Nv. 3", Indigo600),
-                StatRow(Icons.Outlined.Shield, "Maior Sequência", "14 dias", Rose500),
+                StatRow(Icons.Outlined.TrackChanges, "Total de Redações", "${essays.size}", ApexColors.Blue600),
+                StatRow(Icons.Outlined.Star, "Nota Média Redação", "$avgEssay", Amber500),
+                StatRow(Icons.Outlined.BarChart, "Simulados Feitos", "${sims.size}", Purple500),
+                StatRow(Icons.Outlined.TrackChanges, "Acerto Médio", "$avgSim%", Emerald500),
+                StatRow(Icons.Outlined.Bolt, "Sequência Atual", "${d?.streak ?: 0} dias", Orange500),
+                StatRow(Icons.Outlined.TrendingUp, "Total de XP", "$xp", ApexColors.Blue600),
+                StatRow(Icons.Outlined.EmojiEvents, "Nível Atual", "Nv. $nivel", Indigo600),
+                StatRow(Icons.Outlined.Shield, "Maior Sequência", "${d?.longestStreak ?: 0} dias", Rose500),
             )
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 stats.forEach { s ->
@@ -143,50 +165,16 @@ fun PerfilScreen(
                         Icon(Icons.Outlined.TrendingUp, null, tint = Emerald500, modifier = Modifier.size(12.dp))
                         Text("PONTOS FORTES (> 70%)", fontSize = 9.sp, color = Emerald500, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold)
                     }
-                    StrengthBar("HUMANAS", 85, Emerald500, strong = true)
-                    StrengthBar("MATEMÁTICA", 78, Emerald500, strong = true)
+                    bySubject.filter { it.second > 70 }.forEach { StrengthBar(it.first, it.second, Emerald500, strong = true) }
+                    if (bySubject.none { it.second > 70 }) Text("Faça simulados por matéria para descobrir.", fontSize = 10.sp, color = ApexColors.Slate400)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Icon(Icons.Outlined.TrendingDown, null, tint = Red500, modifier = Modifier.size(12.dp))
                         Text("MELHORIAS (< 50%)", fontSize = 9.sp, color = Red500, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold)
                     }
-                    StrengthBar("NATUREZA", 42, Red500, strong = false)
-                }
-            }
-        }
-
-        // TRI por Matéria
-        SectionCard(icon = Icons.Outlined.TrackChanges, iconColor = ApexColors.Blue600, title = "Nota TRI por Matéria", badge = "ESCALA ENEM (500±100)") {
-            val tri = listOf(
-                Triple("MATEMÁTICA", 580, Emerald500),
-                Triple("HUMANAS", 620, Emerald500),
-                Triple("NATUREZA", 480, Amber500),
-                Triple("LINGUAGENS", 560, Emerald500),
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                tri.forEach { (name, score, color) ->
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(ApexColors.Slate50)
-                            .padding(12.dp),
-                    ) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(name, fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = ApexColors.Slate500)
-                            Text("42 resp.", fontSize = 9.sp, color = ApexColors.Slate400)
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(ApexColors.Slate200)) {
-                                val pct = ((score - 200) / 600f).coerceIn(0.05f, 1f)
-                                Box(Modifier.fillMaxWidth(pct).fillMaxHeight().clip(RoundedCornerShape(5.dp)).background(color))
-                            }
-                            Text(score.toString(), fontSize = 14.sp, fontWeight = FontWeight.Black, color = color, modifier = Modifier.width(44.dp))
-                        }
-                        Text(if (score >= 550) "Bom" else "Em progresso", fontSize = 9.sp, color = color, fontWeight = FontWeight.Bold)
-                    }
+                    bySubject.filter { it.second < 50 }.forEach { StrengthBar(it.first, it.second, Red500, strong = false) }
+                    if (bySubject.none { it.second < 50 }) Text("Nenhuma matéria abaixo de 50%.", fontSize = 10.sp, color = ApexColors.Slate400)
                 }
             }
         }
@@ -247,7 +235,7 @@ fun PerfilScreen(
         }
 
         // Plano
-        SectionCard(icon = Icons.Outlined.WorkspacePremium, iconColor = Amber500, title = "Plano", subtitle = "Upgrade pra ter mais moedas e remover anúncios") {
+        SectionCard(icon = Icons.Outlined.WorkspacePremium, iconColor = Amber500, title = "Plano", subtitle = "Assinatura disponível em apexenem.com.br") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     Modifier
@@ -259,8 +247,8 @@ fun PerfilScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column {
-                        Text("FREE (atual)", fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = ApexColors.Slate500)
-                        Text("50 moedas/semana · com anúncios", fontSize = 11.sp, color = ApexColors.Slate600)
+                        Text(if (plan == "free") "FREE (atual)" else "FREE", fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = ApexColors.Slate500)
+                        Text("15 moedas/semana · +5 por anúncio", fontSize = 11.sp, color = ApexColors.Slate600)
                     }
                     Text("R\$ 0", fontSize = 15.sp, fontWeight = FontWeight.Black, color = ApexColors.Slate800)
                 }
@@ -274,11 +262,11 @@ fun PerfilScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column {
-                        Text("PRÓ", fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = Color(0xFFDBEAFE))
-                        Text("500 moedas/semana · sem anúncios", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text(if (plan == "pro") "PRO (atual)" else "PRO", fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = Color(0xFFDBEAFE))
+                        Text("600 moedas/mês · sem anúncios", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text("R\$ 19", fontSize = 15.sp, fontWeight = FontWeight.Black, color = Color.White)
+                        Text("R\$ 10", fontSize = 15.sp, fontWeight = FontWeight.Black, color = Color.White)
                         Text("/mês", fontSize = 9.sp, color = Color(0xFFDBEAFE))
                     }
                 }

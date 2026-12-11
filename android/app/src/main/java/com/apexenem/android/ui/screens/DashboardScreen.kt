@@ -648,7 +648,7 @@ data class DashData(
     val essays: List<EssayItem>, val simulados: List<Pair<String, Int>>, val logs: List<LogItem>,
 )
 
-private suspend fun loadDashboard(): DashData = kotlinx.coroutines.coroutineScope {
+internal suspend fun loadDashboard(): DashData = kotlinx.coroutines.coroutineScope {
     val B = com.apexenem.android.data.Backend
     val uid = B.userId() ?: throw Exception("Sessão inválida. Entre novamente.")
     val prof = async { runCatching { B.sbSelect("profiles", "id=eq.$uid&select=*").firstOrNull() }.getOrNull() }
@@ -668,7 +668,7 @@ private suspend fun loadDashboard(): DashData = kotlinx.coroutines.coroutineScop
 private val LEVELS = intArrayOf(0, 100, 250, 500, 800, 1200, 1700, 2300, 3000, 3800, 4700, 5700, 6800, 8000, 9500, 11000, 13000, 15000, 17500, 20000)
 
 /** (nivel, proximo limiar, progresso 0..1) — igual getLevelFromXp do web. */
-private fun levelFromXp(xp: Int): Triple<Int, Int, Float> {
+internal fun levelFromXp(xp: Int): Triple<Int, Int, Float> {
     var level = 0
     for (i in 1 until LEVELS.size) { if (xp >= LEVELS[i]) level = i else break }
     val cur = LEVELS[level]

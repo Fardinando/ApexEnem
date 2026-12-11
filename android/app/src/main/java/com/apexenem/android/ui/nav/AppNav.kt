@@ -116,7 +116,7 @@ fun AppNavHost() {
             composable(Dest.Dashboard.route) { DashboardScreen(userName = session.name ?: "Estudante") }
             composable(Dest.Redacao.route) { RedacaoScreen() }
             composable(Dest.Simulado.route) { SimuladoScreen() }
-            composable(Dest.Aulas.route) { AulasScreen() }
+            composable(Dest.Aulas.route) { AulasScreen(userName = session.name ?: "", userId = session.accessToken?.let { com.apexenem.android.data.Backend.jwtClaim(it, "sub") }?.take(8) ?: "") }
             composable(Dest.Perfil.route) {
                 PerfilScreen(
                     userName = session.name ?: "Estudante",

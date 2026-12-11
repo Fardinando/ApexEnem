@@ -44,6 +44,7 @@ object Backend {
     private val sbKey get() = BuildConfig.SUPABASE_ANON_KEY
 
     suspend fun userId(): String? = store.current().accessToken?.let { jwtClaim(it, "sub") }
+    suspend fun accessToken(): String? = store.current().accessToken
 
     // ---------------------------------------------------------------- core
 
