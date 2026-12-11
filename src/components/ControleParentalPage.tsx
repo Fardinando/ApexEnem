@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Shield, Mail, Lock, AlertTriangle, Clock, FileText, Target, Loader2, LogOut, Eye, EyeOff, Users } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { CardGridSkeleton, Skeleton } from './Skeleton';
+import HCaptchaBox, { HCAPTCHA_SITE_KEY } from './HCaptchaBox';
 import Logo from './Logo';
 import { ageFromIsoDate } from '../lib/age';
 import MarmitaCodeCredit from './MarmitaCodeCredit';
@@ -38,6 +39,10 @@ export default function ControleParentalPage() {
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
   const [showPwd, setShowPwd] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState('');
+  const [captchaReset, setCaptchaReset] = useState(0);
+  // Cada token do hCaptcha vale uma vez: depois de usado, pede outro.
+  const novoCaptcha = () => setCaptchaReset((n) => n + 1);
   const [loading, setLoading] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [sucesso, setSucesso] = useState<string | null>(null);
@@ -92,6 +97,7 @@ export default function ControleParentalPage() {
     setErro(null); setSucesso(null);
     if (password.length < 8) { setErro('Senha com pelo menos 8 caracteres.'); return; }
     if (password !== passwordConfirm) { setErro('As duas senhas não coincidem.'); return; }
+    if (HCAPTCHA_SITE_KEY && !captchaToken) { setErro('Resolva a verificação (hCaptcha) antes de continuar.'); return; }
     setLoading(true);
     try {
       const r = await fetch('/api/parent/signup', {
@@ -105,7 +111,12 @@ export default function ControleParentalPage() {
         return;
       }
       // Agora loga automaticamente
-      const { error } = await supabase.auth.signInWithPassword({ email: email.toLowerCase().trim(), password });
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.toLowerCase().trim(),
+        password,
+        options: { captchaToken: captchaToken || undefined },
+      });
+      novoCaptcha();
       if (error) {
         setSucesso('Conta criada. Faça login com o e-mail e senha.');
         setMode('login');
@@ -118,11 +129,14 @@ export default function ControleParentalPage() {
   const fazerLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErro(null); setSucesso(null);
+    if (HCAPTCHA_SITE_KEY && !captchaToken) { setErro('Resolva a verificação (hCaptcha) antes de entrar.'); return; }
     setLoading(true);
     const { error } = await supabase.auth.signInWithPassword({
       email: email.toLowerCase().trim(),
       password,
+      options: { captchaToken: captchaToken || undefined },
     });
+    novoCaptcha();
     setLoading(false);
     if (error) {
       if (error.message.includes('Invalid login credentials')) setErro('E-mail ou senha incorretos.');
@@ -230,6 +244,8 @@ export default function ControleParentalPage() {
                   </div>
                 </div>
               )}
+
+              <HCaptchaBox onToken={setCaptchaToken} resetKey={captchaReset} />
 
               {erro && <div className="p-2.5 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg">{erro}</div>}
               {sucesso && <div className="p-2.5 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs rounded-lg">{sucesso}</div>}
