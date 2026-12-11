@@ -55,6 +55,7 @@ object Backend {
             val retry = run(build(store.current().accessToken))
             code = retry.first; body = retry.second
         }
+        if (code == 402) Wallet.gateOpen = true
         if (code !in 200..299) throw ApiException(errorMessage(body, code), code)
         body
     }
@@ -163,6 +164,17 @@ object Backend {
     suspend fun sbDelete(table: String, filter: String) {
         execute({ t -> sbReq("$table?$filter", t).delete().build() }, true)
     }
+
+    /** PUT /auth/v1/user (ex.: trocar senha). */
+    suspend fun authUpdate(body: JsonElement) {
+        execute({ t ->
+            Request.Builder().url("$sbUrl/auth/v1/user").addHeader("apikey", sbKey).addHeader("Authorization", "Bearer ${t ?: sbKey}")
+                .put(body.toString().toRequestBody(JSON_MT)).build()
+        }, true)
+    }
+
+    /** GET cru (texto) na API — usado no export LGPD. */
+    suspend fun apiGetText(path: String): String = execute({ t -> apiReq(path, t).get().build() }, true)
 
     private fun sbReq(pathAndQuery: String, token: String?) = Request.Builder()
         .url("$sbUrl/rest/v1/$pathAndQuery")

@@ -194,7 +194,7 @@ private fun StreakFlameCard(streakDays: Int, level: Int, levelTitle: String, xpP
             }
             Spacer(Modifier.height(2.dp))
             Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.22f))) {
-                Box(Modifier.fillMaxWidth(xpProgress).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(Color.White))
+                Box(Modifier.fillMaxWidth(xpProgress).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(ApexColors.Card))
             }
         }
     }
@@ -204,7 +204,7 @@ private fun StreakFlameCard(streakDays: Int, level: Int, levelTitle: String, xpP
 private fun StatsGrid(totalEssays: Int, avgEssayScore: Int, totalSimulados: Int, avgCorrectRate: Int) {
     Card(
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = ApexColors.Card),
         border = androidx.compose.foundation.BorderStroke(1.dp, ApexColors.Slate200),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -607,7 +607,7 @@ private fun SectionCard(
 ) {
     Card(
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = ApexColors.Card),
         border = androidx.compose.foundation.BorderStroke(1.dp, ApexColors.Slate200),
         modifier = Modifier.fillMaxWidth(),
     ) {

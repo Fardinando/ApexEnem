@@ -9,6 +9,8 @@ APEX_API_URL=https://apexenem.com.br
 APEX_IA_URL=https://apexenem-ia.onrender.com
 APEX_HCAPTCHA_SITE_KEY=sua-hcaptcha-site-key-publica
 ADMOB_APP_ID=ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY
+# Bloco "Premiado" (rewarded) criado no AdMob. Vazio = anuncio de teste do Google.
+ADMOB_REWARDED_ID=
 
 # Release (Play Store). Gere a keystore uma vez e GUARDE o arquivo fora do repo:
 # keytool -genkeypair -v -keystore C:\keys\apexenem.jks -keyalg RSA -keysize 2048 -validity 10000 -alias apexenem

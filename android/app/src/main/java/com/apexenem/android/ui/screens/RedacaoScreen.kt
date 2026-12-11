@@ -80,7 +80,7 @@ fun RedacaoScreen() {
 
         Card(
             shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
+            colors = CardDefaults.cardColors(containerColor = ApexColors.Card),
             border = androidx.compose.foundation.BorderStroke(1.dp, ApexColors.Slate200),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -140,7 +140,7 @@ fun RedacaoScreen() {
                             .height(320.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .border(1.dp, ApexColors.Slate200, RoundedCornerShape(12.dp))
-                            .background(Color.White),
+                            .background(ApexColors.Card),
                     ) {
                         Row(Modifier.fillMaxSize()) {
                             Column(
@@ -170,8 +170,8 @@ fun RedacaoScreen() {
                                     )
                                 },
                                 colors = TextFieldDefaults.colors(
-                                    focusedContainerColor = Color.White,
-                                    unfocusedContainerColor = Color.White,
+                                    focusedContainerColor = ApexColors.Card,
+                                    unfocusedContainerColor = ApexColors.Card,
                                     focusedIndicatorColor = Color.Transparent,
                                     unfocusedIndicatorColor = Color.Transparent,
                                 ),
@@ -234,7 +234,7 @@ fun RedacaoScreen() {
         if (!corrigida) {
             Card(
                 shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.6f)),
+                colors = CardDefaults.cardColors(containerColor = ApexColors.Card.copy(alpha = 0.6f)),
                 border = androidx.compose.foundation.BorderStroke(2.dp, ApexColors.Slate200),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -266,7 +266,7 @@ fun RedacaoScreen() {
 private fun CorrectionResult(c: Correction, expanded: Int, onToggle: (Int) -> Unit) {
     Card(
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = ApexColors.Card),
         border = androidx.compose.foundation.BorderStroke(1.dp, ApexColors.Slate200),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -386,7 +386,7 @@ private fun TabPill(text: String, selected: Boolean, modifier: Modifier = Modifi
     Box(
         modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) Color.White else Color.Transparent)
+            .background(if (selected) ApexColors.Card else Color.Transparent)
             .clickable { onClick() }
             .padding(vertical = 10.dp),
         contentAlignment = Alignment.Center,
@@ -449,5 +449,8 @@ private suspend fun correctEssay(title: String, text: String?, imageB64: String?
             put("date", kotlinx.serialization.json.JsonPrimitive(date))
         }, upsertOn = "id")
     }
+    com.apexenem.android.data.Gamification.awardXp(com.apexenem.android.data.Gamification.XP_ESSAY)
+    SalasTracking.track("essay", score)
+    com.apexenem.android.data.Wallet.refresh()
     return Correction(title, score, feedback, comps, date)
 }

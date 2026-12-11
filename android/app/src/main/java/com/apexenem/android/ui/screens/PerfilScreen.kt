@@ -96,7 +96,7 @@ fun PerfilScreen(
         // Avatar hero
         Card(
             shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
+            colors = CardDefaults.cardColors(containerColor = ApexColors.Card),
             border = androidx.compose.foundation.BorderStroke(1.dp, ApexColors.Slate200),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -235,7 +235,7 @@ fun PerfilScreen(
         }
 
         // Plano
-        SectionCard(icon = Icons.Outlined.WorkspacePremium, iconColor = Amber500, title = "Plano", subtitle = "Assinatura disponível em apexenem.com.br") {
+        SectionCard(icon = Icons.Outlined.WorkspacePremium, iconColor = Amber500, title = "Plano", subtitle = "Moedas e benefícios de cada plano") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     Modifier
@@ -357,7 +357,7 @@ private fun SectionCard(
 ) {
     Card(
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = ApexColors.Card),
         border = androidx.compose.foundation.BorderStroke(1.dp, ApexColors.Slate200),
         modifier = Modifier.fillMaxWidth(),
     ) {

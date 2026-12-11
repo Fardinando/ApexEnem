@@ -20,14 +20,19 @@ object ApexColors {
     val Rose = Color(0xFFE11D48)
     val Emerald = Color(0xFF10B981)
 
-    val Slate50 = Color(0xFFF8FAFC)
-    val Slate100 = Color(0xFFF1F5F9)
-    val Slate200 = Color(0xFFE2E8F0)
-    val Slate400 = Color(0xFF94A3B8)
-    val Slate500 = Color(0xFF64748B)
-    val Slate600 = Color(0xFF475569)
-    val Slate800 = Color(0xFF1E293B)
-    val Slate900 = Color(0xFF0F172A)
+    // Neutros reagem ao tema (igual as classes dark: do Tailwind no web).
+    // Leitura de estado do Compose => as telas recompõem sozinhas ao trocar o tema.
+    private val d get() = ThemePrefs.isDark
+    val Slate50 get() = if (d) Color(0xFF0F172A) else Color(0xFFF8FAFC)
+    val Slate100 get() = if (d) Color(0xFF1E293B) else Color(0xFFF1F5F9)
+    val Slate200 get() = if (d) Color(0xFF334155) else Color(0xFFE2E8F0)
+    val Slate400 get() = if (d) Color(0xFF64748B) else Color(0xFF94A3B8)
+    val Slate500 get() = if (d) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val Slate600 get() = if (d) Color(0xFFCBD5E1) else Color(0xFF475569)
+    val Slate800 get() = if (d) Color(0xFFF1F5F9) else Color(0xFF1E293B)
+    val Slate900 get() = if (d) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+    /** Fundo de cards (bg-white / dark:bg-[#1e293b]). */
+    val Card get() = if (d) Color(0xFF1E293B) else Color.White
     val Dark = Color(0xFF0A0814)
 }
 
@@ -38,11 +43,11 @@ private val LightScheme = lightColorScheme(
     onSecondary = Color.White,
     tertiary = ApexColors.Amber,
     background = Color.White,
-    onBackground = ApexColors.Slate900,
+    onBackground = Color(0xFF0F172A),
     surface = Color.White,
-    onSurface = ApexColors.Slate900,
-    surfaceVariant = ApexColors.Slate50,
-    outline = ApexColors.Slate200,
+    onSurface = Color(0xFF0F172A),
+    surfaceVariant = Color(0xFFF8FAFC),
+    outline = Color(0xFFE2E8F0),
 )
 
 private val DarkScheme = darkColorScheme(
@@ -51,12 +56,12 @@ private val DarkScheme = darkColorScheme(
     secondary = ApexColors.Purple400,
     onSecondary = Color.White,
     tertiary = ApexColors.Amber,
-    background = ApexColors.Dark,
-    onBackground = ApexColors.Slate100,
-    surface = ApexColors.Slate800,
-    onSurface = ApexColors.Slate100,
-    surfaceVariant = ApexColors.Slate900,
-    outline = ApexColors.Slate600,
+    background = Color(0xFF0F172A),
+    onBackground = Color(0xFFF1F5F9),
+    surface = Color(0xFF1E293B),
+    onSurface = Color(0xFFF1F5F9),
+    surfaceVariant = Color(0xFF0F172A),
+    outline = Color(0xFF334155),
 )
 
 private val Typography = androidx.compose.material3.Typography(
@@ -81,6 +86,7 @@ fun ApexEnemTheme(content: @Composable () -> Unit) {
         ThemeMode.Light -> false
         ThemeMode.Dark -> true
     }
+    ThemePrefs.isDark = darkTheme
     MaterialTheme(
         colorScheme = if (darkTheme) DarkScheme else LightScheme,
         typography = Typography,

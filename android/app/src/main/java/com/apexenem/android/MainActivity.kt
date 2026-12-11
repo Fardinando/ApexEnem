@@ -14,6 +14,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         // AdMob init (async, nao bloqueia).
+        com.apexenem.android.ui.theme.ThemePrefs.init(this)
         com.apexenem.android.data.Backend.init(this)
         runCatching { MobileAds.initialize(this) {} }
         setContent {

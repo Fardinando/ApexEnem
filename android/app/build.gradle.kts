@@ -13,7 +13,7 @@ val localProps = Properties().apply {
     val f = rootProject.file("local.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
-fun secret(key: String, default: String = "") = (localProps[key] as? String ?: default)
+fun secret(key: String, default: String = "") = (localProps[key] as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: default
 
 android {
     namespace = "com.apexenem.android"
@@ -31,6 +31,9 @@ android {
         buildConfigField("String", "API_URL", "\"${secret("APEX_API_URL")}\"")
         buildConfigField("String", "IA_URL", "\"${secret("APEX_IA_URL")}\"")
         buildConfigField("String", "HCAPTCHA_SITE_KEY", "\"${secret("APEX_HCAPTCHA_SITE_KEY")}\"")
+
+        // Bloco de anuncio recompensado. Sem valor no local.properties usa o ID de TESTE oficial do Google.
+        buildConfigField("String", "ADMOB_REWARDED_ID", "\"${secret("ADMOB_REWARDED_ID", "ca-app-pub-3940256099942544/5224354917")}\"")
 
         manifestPlaceholders["admobAppId"] = secret("ADMOB_APP_ID", "ca-app-pub-0000000000000000~0000000000")
     }

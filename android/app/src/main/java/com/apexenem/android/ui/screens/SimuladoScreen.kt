@@ -64,7 +64,10 @@ fun SimuladoScreen() {
         val correct = questions.indices.count { answered[it] == questions[it].correct }
         scorePercent = if (questions.isEmpty()) 0 else Math.round(correct * 100f / questions.size)
         phase = Phase.Result
-        scope.launch { runCatching { saveSimulado(scorePercent, subject) } }
+        scope.launch {
+            runCatching { saveSimulado(scorePercent, subject) }
+            com.apexenem.android.data.Gamification.awardXp(com.apexenem.android.data.Gamification.xpForSimulado(scorePercent))
+        }
     }
 
     when (phase) {
@@ -135,7 +138,7 @@ private fun SimuladoResult(questions: List<SimQ>, answered: Map<Int, String>, sc
         Modifier.fillMaxSize().background(ApexColors.Slate50).verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color.White),
+        Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = ApexColors.Card),
             border = androidx.compose.foundation.BorderStroke(1.dp, ApexColors.Slate200), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("RESULTADO · ${subject.uppercase()}", fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate500)
@@ -148,7 +151,7 @@ private fun SimuladoResult(questions: List<SimQ>, answered: Map<Int, String>, sc
             val mine = answered[i]
             val right = mine == q.correct
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White)
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(ApexColors.Card)
                     .border(1.dp, if (right) Emerald500 else Red500.copy(alpha = 0.5f), RoundedCornerShape(12.dp)).padding(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -185,7 +188,7 @@ private fun SimuladoConfig(
 
         Card(
             shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
+            colors = CardDefaults.cardColors(containerColor = ApexColors.Card),
             border = androidx.compose.foundation.BorderStroke(1.dp, ApexColors.Slate200),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -325,7 +328,7 @@ private fun SimuladoActive(
         // Timer card
         Card(
             shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
+            colors = CardDefaults.cardColors(containerColor = ApexColors.Card),
             border = androidx.compose.foundation.BorderStroke(1.dp, ApexColors.Slate200),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -345,7 +348,7 @@ private fun SimuladoActive(
         // Question card
         Card(
             shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
+            colors = CardDefaults.cardColors(containerColor = ApexColors.Card),
             border = androidx.compose.foundation.BorderStroke(1.dp, ApexColors.Slate200),
             modifier = Modifier.fillMaxWidth(),
         ) {

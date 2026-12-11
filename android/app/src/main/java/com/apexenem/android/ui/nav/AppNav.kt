@@ -41,19 +41,22 @@ import com.apexenem.android.ui.theme.ThemePrefs
 sealed class Dest(val route: String, val label: String, val icon: ImageVector) {
     data object Dashboard : Dest("dashboard", "Início", Icons.Outlined.Home)
     data object Redacao : Dest("redacao", "Redação", Icons.Outlined.EditNote)
-    data object Simulado : Dest("simulado", "Simulado", Icons.Outlined.Timer)
-    data object Aulas : Dest("aulas", "Aulas", Icons.Outlined.MenuBook)
+    data object Simulado : Dest("simulado", "Simulados", Icons.Outlined.MenuBook)
+    data object Aulas : Dest("aulas", "Aulas", Icons.Outlined.PlayCircle)
+    data object Perguntas : Dest("perguntas", "Questões IA", Icons.Outlined.HelpOutline)
     data object Perfil : Dest("perfil", "Perfil", Icons.Outlined.Person)
 }
-private val tabs = listOf(Dest.Dashboard, Dest.Redacao, Dest.Simulado, Dest.Aulas, Dest.Perfil)
+// Igual MAIN_TABS do Sidebar.tsx + botão "Mais"
+private val tabs = listOf(Dest.Dashboard, Dest.Redacao, Dest.Aulas, Dest.Simulado, Dest.Perguntas)
+private val extraRoutes = listOf("perfil", "aprendizado", "repertorios", "salas", "config", "planos")
 private val tabOrder = tabs.mapIndexed { i, d -> d.route to i }.toMap()
 
 private const val SLIDE_MS = 280
 private const val FADE_MS = 220
 
 private fun direction(from: NavBackStackEntry, to: NavBackStackEntry): AnimatedContentTransitionScope.SlideDirection {
-    val a = tabOrder[from.destination.route] ?: 0
-    val b = tabOrder[to.destination.route] ?: 0
+    val a = tabOrder[from.destination.route] ?: 9
+    val b = tabOrder[to.destination.route] ?: 9
     return if (b >= a) AnimatedContentTransitionScope.SlideDirection.Left
     else AnimatedContentTransitionScope.SlideDirection.Right
 }
@@ -87,6 +90,23 @@ fun AppNavHost() {
         return
     }
 
+    LaunchedEffect(session.accessToken) { com.apexenem.android.data.Gamification.touchStreak(); com.apexenem.android.data.Wallet.refresh() }
+    var showMore by remember { mutableStateOf(false) }
+    val logout: () -> Unit = {
+        scope.launch {
+            session.accessToken?.let { com.apexenem.android.data.ApexApi.signOut(it) }
+            store.clear()
+        }
+    }
+    fun go(route: String) {
+        nav.navigate(route) {
+            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+    com.apexenem.android.ui.components.CoinGateDialog()
+
     val entry by nav.currentBackStackEntryAsState()
     val currentRoute = entry?.destination?.route
 
@@ -94,13 +114,8 @@ fun AppNavHost() {
         bottomBar = {
             ApexBottomBar(
                 currentRoute = currentRoute,
-                onTabClick = { route ->
-                    nav.navigate(route) {
-                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                },
+                onTabClick = { route -> go(route) },
+                onMore = { showMore = true },
             )
         }
     ) { inner ->
@@ -116,26 +131,76 @@ fun AppNavHost() {
             composable(Dest.Dashboard.route) { DashboardScreen(userName = session.name ?: "Estudante") }
             composable(Dest.Redacao.route) { RedacaoScreen() }
             composable(Dest.Simulado.route) { SimuladoScreen() }
+            composable(Dest.Perguntas.route) { PerguntasScreen() }
+            composable("aprendizado") { AprendizadoScreen(onBack = { nav.popBackStack() }) }
+            composable("repertorios") { RepertoriosScreen(onBack = { nav.popBackStack() }) }
+            composable("salas") { SalasScreen(onBack = { nav.popBackStack() }) }
+            composable("config") { ConfiguracoesScreen(onBack = { nav.popBackStack() }, onLogout = logout) }
+            composable("planos") { PlanosScreen(onBack = { nav.popBackStack() }) }
             composable(Dest.Aulas.route) { AulasScreen(userName = session.name ?: "", userId = session.accessToken?.let { com.apexenem.android.data.Backend.jwtClaim(it, "sub") }?.take(8) ?: "") }
             composable(Dest.Perfil.route) {
                 PerfilScreen(
                     userName = session.name ?: "Estudante",
                     userEmail = session.email ?: "",
-                    onLogout = {
-                        scope.launch {
-                            session.accessToken?.let { com.apexenem.android.data.ApexApi.signOut(it) }
-                            store.clear()
-                        }
-                    },
+                    onLogout = logout,
                 )
             }
         }
     }
+    if (showMore) MoreSheet(
+        name = session.name ?: "Estudante",
+        onDismiss = { showMore = false },
+        onGo = { showMore = false; nav.navigate(it) { launchSingleTop = true } },
+        onLogout = { showMore = false; logout() },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MoreSheet(name: String, onDismiss: () -> Unit, onGo: (String) -> Unit, onLogout: () -> Unit) {
+    var reward by remember { mutableStateOf(false) }
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = ApexColors.Card) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(name, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = ApexColors.Slate800)
+                    Text("Plano ${com.apexenem.android.data.Wallet.plan.uppercase()} · ${com.apexenem.android.data.Wallet.coins ?: "—"} moedas", fontSize = 12.sp, color = ApexColors.Slate500)
+                }
+                if (com.apexenem.android.data.Wallet.adsEnabled) TextButton(onClick = { reward = true }) { Text("+5 moedas") }
+            }
+            HorizontalDivider(color = ApexColors.Slate200, modifier = Modifier.padding(vertical = 8.dp))
+            listOf(
+                Triple("perfil", "Meu Perfil", Icons.Outlined.Person),
+                Triple("aprendizado", "Aprendizado", Icons.Outlined.School),
+                Triple("repertorios", "Repertórios", Icons.Outlined.LocalLibrary),
+                Triple("salas", "Salas", Icons.Outlined.Groups),
+                Triple("planos", "Planos", Icons.Outlined.WorkspacePremium),
+                Triple("config", "Configurações", Icons.Outlined.Settings),
+            ).forEach { (route, label, icon) ->
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onGo(route) }.padding(vertical = 12.dp, horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Icon(icon, null, tint = ApexColors.Blue600)
+                    Text(label, fontWeight = FontWeight.SemiBold, color = ApexColors.Slate800)
+                }
+            }
+            HorizontalDivider(color = ApexColors.Slate200, modifier = Modifier.padding(vertical = 8.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onLogout() }.padding(vertical = 12.dp, horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Icon(Icons.Outlined.Logout, null, tint = Color(0xFFDC2626))
+                Text("Sair", fontWeight = FontWeight.SemiBold, color = Color(0xFFDC2626))
+            }
+        }
+    }
+    if (reward) com.apexenem.android.ui.components.RewardDialog("Ganhar moedas", "Assista a um anúncio até o fim para ganhar +5 moedas.") { reward = false }
 }
 
 /** Nav mobile idêntica ao Sidebar.tsx:58-90 do web. */
 @Composable
-private fun ApexBottomBar(currentRoute: String?, onTabClick: (String) -> Unit) {
+private fun ApexBottomBar(currentRoute: String?, onTabClick: (String) -> Unit, onMore: () -> Unit) {
     val systemDark = isSystemInDarkTheme()
     val dark = when (ThemePrefs.mode) {
         ThemeMode.System -> systemDark
@@ -197,6 +262,16 @@ private fun ApexBottomBar(currentRoute: String?, onTabClick: (String) -> Unit) {
                         )
                     }
                 }
+            }
+            val moreActive = currentRoute in extraRoutes
+            Column(
+                Modifier.weight(1f).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onMore).padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                val tint = if (moreActive) activeColor else inactiveColor
+                Icon(Icons.Outlined.Add, contentDescription = "Mais", tint = tint, modifier = Modifier.size(22.dp))
+                Text("Mais", fontSize = 10.sp, color = tint, fontWeight = FontWeight.SemiBold)
             }
         }
     }
