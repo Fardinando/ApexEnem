@@ -6,14 +6,26 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -21,6 +33,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.apexenem.android.ui.screens.*
+import com.apexenem.android.ui.theme.ApexColors
+import com.apexenem.android.ui.theme.ThemeMode
+import com.apexenem.android.ui.theme.ThemePrefs
 
 sealed class Dest(val route: String, val label: String, val icon: ImageVector) {
     data object Dashboard : Dest("dashboard", "Início", Icons.Outlined.Home)
@@ -70,22 +85,16 @@ fun AppNavHost() {
 
     Scaffold(
         bottomBar = {
-            NavigationBar {
-                tabs.forEach { dest ->
-                    NavigationBarItem(
-                        selected = currentRoute == dest.route,
-                        onClick = {
-                            nav.navigate(dest.route) {
-                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = { Icon(dest.icon, contentDescription = dest.label) },
-                        label = { Text(dest.label) }
-                    )
-                }
-            }
+            ApexBottomBar(
+                currentRoute = currentRoute,
+                onTabClick = { route ->
+                    nav.navigate(route) {
+                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+            )
         }
     ) { inner ->
         NavHost(
@@ -102,6 +111,75 @@ fun AppNavHost() {
             composable(Dest.Simulado.route) { SimuladoScreen() }
             composable(Dest.Aulas.route) { AulasScreen() }
             composable(Dest.Perfil.route) { PerfilScreen(onLogout = { loggedIn = false }) }
+        }
+    }
+}
+
+/** Nav mobile idêntica ao Sidebar.tsx:58-90 do web. */
+@Composable
+private fun ApexBottomBar(currentRoute: String?, onTabClick: (String) -> Unit) {
+    val systemDark = isSystemInDarkTheme()
+    val dark = when (ThemePrefs.mode) {
+        ThemeMode.System -> systemDark
+        ThemeMode.Light -> false
+        ThemeMode.Dark -> true
+    }
+    val bg = if (dark) Color(0xFF1E293B) else Color.White
+    val borderColor = if (dark) Color(0xFF1E293B) else ApexColors.Slate200
+    val activeColor = if (dark) ApexColors.Blue400 else ApexColors.Blue600
+    val inactiveColor = if (dark) Color(0xFF64748B) else ApexColors.Slate400
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(bg)
+            .border(width = 1.dp, color = borderColor, shape = androidx.compose.ui.graphics.RectangleShape),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabs.forEach { dest ->
+                val isActive = currentRoute == dest.route
+                val tint = if (isActive) activeColor else inactiveColor
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { onTabClick(dest.route) },
+                        ),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    // indicador em cima (barra azul de 6dp quando ativo)
+                    if (isActive) {
+                        Box(
+                            Modifier
+                                .padding(top = 0.dp)
+                                .width(24.dp)
+                                .height(2.dp)
+                                .clip(RoundedCornerShape(1.dp))
+                                .background(activeColor),
+                        )
+                    }
+                    Column(
+                        Modifier.padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Icon(dest.icon, contentDescription = dest.label, tint = tint, modifier = Modifier.size(22.dp))
+                        Text(
+                            dest.label,
+                            fontSize = 10.sp,
+                            color = tint,
+                            fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
         }
     }
 }
