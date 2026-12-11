@@ -2876,14 +2876,31 @@ app.get("/api/parent/students", async (req, res) => {
   if (!supabaseAdmin) return res.status(503).json({ error: "Serviço indisponível." });
   const { data: students, error } = await supabaseAdmin
     .from("profiles")
-    .select("id, name, birthdate, serie, target_score, created_at, last_login_date, longest_streak, is_minor")
+    .select("id, name, birthdate, serie, target_score, last_login_date, longest_streak, is_minor")
     .ilike("parent_email", req.userEmail);
   if (error) {
     console.error("[parent-students] query failed:", error.message);
     return res.status(500).json({ error: "Erro ao buscar estudantes." });
   }
-  return res.json({ students: students || [] });
+  const lista = await Promise.all((students || []).map(async (s) => ({ ...s, created_at: await contaCriadaEm(s.id) })));
+  return res.json({ students: lista });
 });
+
+// simulado_history guarda matéria e porcentagem de acerto.
+function simuladosDoPainel(rows: { subject?: string | null; scorePercent?: number | null; created_at: string }[] | null) {
+  return (rows || []).map((r) => ({ area: r.subject || "Simulado", percent: r.scorePercent ?? 0, created_at: r.created_at }));
+}
+
+// profiles não tem created_at: a data de criação da conta fica no Supabase Auth.
+async function contaCriadaEm(userId: string): Promise<string | null> {
+  if (!supabaseAdmin) return null;
+  try {
+    const { data } = await supabaseAdmin.auth.admin.getUserById(userId);
+    return data?.user?.created_at ?? null;
+  } catch {
+    return null;
+  }
+}
 
 // Dashboard COMPLETO de um estudante específico (verificando ownership por email)
 app.get("/api/parent/student/:id", async (req, res) => {
@@ -2894,11 +2911,15 @@ app.get("/api/parent/student/:id", async (req, res) => {
   // Verifica que o email do responsável está vinculado a este estudante
   const { data: student, error: errProfile } = await supabaseAdmin
     .from("profiles")
-    .select("id, name, birthdate, parent_email, serie, target_score, created_at, last_login_date, longest_streak, target_courses, is_minor, hard_subjects, total_xp")
+    .select("id, name, birthdate, parent_email, serie, target_score, last_login_date, longest_streak, target_courses, is_minor, hard_subjects, total_xp")
     .eq("id", studentId)
     .maybeSingle();
 
-  if (errProfile || !student) return res.status(404).json({ error: "Estudante não encontrado." });
+  if (errProfile) {
+    console.error("[parent-student] query failed:", errProfile.message);
+    return res.status(500).json({ error: "Erro ao buscar o estudante." });
+  }
+  if (!student) return res.status(404).json({ error: "Estudante não encontrado." });
   if (!student.parent_email || student.parent_email.toLowerCase() !== req.userEmail.toLowerCase()) {
     return res.status(403).json({ error: "Você não é o responsável legal deste estudante." });
   }
@@ -2906,13 +2927,13 @@ app.get("/api/parent/student/:id", async (req, res) => {
   const [logsRes, essaysRes, simRes] = await Promise.all([
     supabaseAdmin.from("activity_logs").select("type,title,description,date").eq("user_id", studentId).order("date", { ascending: false }).limit(40),
     supabaseAdmin.from("essay_corrections").select("score,title,created_at,competencies").eq("user_id", studentId).order("created_at", { ascending: false }).limit(20),
-    supabaseAdmin.from("simulado_history").select("area,total,correct,created_at").eq("user_id", studentId).order("created_at", { ascending: false }).limit(20),
+    supabaseAdmin.from("simulado_history").select("subject,scorePercent,created_at").eq("user_id", studentId).order("created_at", { ascending: false }).limit(20),
   ]);
   return res.json({
-    profile: student,
+    profile: { ...student, created_at: await contaCriadaEm(studentId) },
     activity: logsRes.data || [],
     essays: essaysRes.data || [],
-    simulados: simRes.data || [],
+    simulados: simuladosDoPainel(simRes.data),
   });
 });
 
@@ -2926,16 +2947,16 @@ app.get("/api/responsavel/dashboard", async (req, res) => {
   }
   if (!supabaseAdmin) return res.status(503).json({ error: "Serviço indisponível." });
   const [profileRes, logsRes, essaysRes, simRes] = await Promise.all([
-    supabaseAdmin.from("profiles").select("name,birthdate,parent_email,serie,target_score,created_at,last_login_date,longest_streak").eq("id", studentId).maybeSingle(),
+    supabaseAdmin.from("profiles").select("name,birthdate,parent_email,serie,target_score,last_login_date,longest_streak").eq("id", studentId).maybeSingle(),
     supabaseAdmin.from("activity_logs").select("type,title,date").eq("user_id", studentId).order("date", { ascending: false }).limit(20),
     supabaseAdmin.from("essay_corrections").select("score,title,created_at").eq("user_id", studentId).order("created_at", { ascending: false }).limit(10),
-    supabaseAdmin.from("simulado_history").select("area,total,correct,created_at").eq("user_id", studentId).order("created_at", { ascending: false }).limit(10),
+    supabaseAdmin.from("simulado_history").select("subject,scorePercent,created_at").eq("user_id", studentId).order("created_at", { ascending: false }).limit(10),
   ]);
   return res.json({
-    profile: profileRes.data || null,
+    profile: profileRes.data ? { ...profileRes.data, created_at: await contaCriadaEm(studentId) } : null,
     activity: logsRes.data || [],
     essays: essaysRes.data || [],
-    simulados: simRes.data || [],
+    simulados: simuladosDoPainel(simRes.data),
   });
 });
 

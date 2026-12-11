@@ -17,7 +17,7 @@ interface Dashboard {
   } | null;
   activity: { type: string; title: string; date: string }[];
   essays: { title: string; score: number; created_at: string }[];
-  simulados: { area: string; total: number; correct: number; created_at: string }[];
+  simulados: { area: string; percent: number; created_at: string }[];
 }
 
 function ageFrom(iso?: string): number | null {
@@ -146,7 +146,7 @@ export default function ResponsavelPage() {
                   {data.simulados.map((s, i) => (
                     <li key={i} className="flex justify-between items-center p-2 rounded-xl bg-slate-50 dark:bg-[#0f172a]">
                       <span>{s.area}</span>
-                      <span className="font-bold text-emerald-600 shrink-0">{s.correct}/{s.total}</span>
+                      <span className="font-bold text-emerald-600 shrink-0">{s.percent}%</span>
                     </li>
                   ))}
                 </ul>

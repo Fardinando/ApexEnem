@@ -25,7 +25,7 @@ interface Dashboard {
   };
   activity: { type: string; title: string; description?: string; date: string }[];
   essays: { score: number; title: string; created_at: string }[];
-  simulados: { area: string; total: number; correct: number; created_at: string }[];
+  simulados: { area: string; percent: number; created_at: string }[];
 }
 
 const ageFrom = (iso?: string): number | null => ageFromIsoDate(iso);
@@ -356,7 +356,7 @@ export default function ControleParentalPage() {
                         <p className="font-medium">{s.area}</p>
                         <p className="text-[10px] text-slate-400">{new Date(s.created_at).toLocaleDateString('pt-BR')}</p>
                       </div>
-                      <span className="font-black text-emerald-600 shrink-0">{s.correct}/{s.total}</span>
+                      <span className="font-black text-emerald-600 shrink-0">{s.percent}%</span>
                     </li>
                   ))}
                 </ul>
