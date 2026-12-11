@@ -1,4 +1,4 @@
-# ApexEnem Android — Mockup v0.1
+# ApexEnem Android — Mockup v0.2
 
 App Android nativo em **Jetpack Compose + Material 3**, replicando a identidade
 visual da web (gradiente azul→roxo, tipografia extra-bold, tema claro + escuro).
@@ -16,10 +16,18 @@ O objetivo é alinhar a UX antes de plugar Supabase, Resend e a API Express.
 | `dashboard` | **Início** | hero com streak, moedas, 3 stats, 4 atalhos de ação, card da sala semanal |
 | `redacao` | **Redação** | tema + texto + "Enviar foto"; ao tocar "Corrigir" aparece nota 760 + 5 competências |
 | `simulado` | **Simulado** | 4 áreas do ENEM + simulado completo, cronômetro e TRI no copy |
-| `aulas` | **Aulas** | 5 aulas sugeridas com ícone por área, custo em moedas |
+| `aulas` | **Aulas** | tabs **IA** (sugeridas pelos erros reais) e **Professores** (videoaulas com marca d'água diagonal, badge HLS, skeleton shimmer) |
 | `perfil` | **Perfil** | avatar, nível, seções LGPD/plano/suporte, botão Sair |
 
-Navegação: `NavigationBar` (5 tabs) após o Login.
+Navegação: `NavigationBar` (5 tabs) após o Login, com transições suaves (slide + fade) entre telas — espelha a regra da web pós-commit `9456c63`.
+
+## Mudanças v0.2 (refletindo a web)
+
+- **Aulas reorganizada** (web `34369ee`): videoaulas migradas pra dentro de Aulas > Professores (sem aba própria).
+- **Marca d'água diagonal nas videoaulas** (web `d55e640`): cobrindo o thumb inteiro, com o identificador do usuário.
+- **Skeletons com brilho** (web `3ef40b4`): `ui/components/Shimmer.kt` substitui spinners nos estados de carregamento.
+- **Transições suaves** (web `9456c63`): slide direcional (esquerda/direita pela ordem das abas) + fade em todas as mudanças de tela.
+- **Aula pelos erros reais** (web `be15c09`): novo card no Dashboard listando os 3 tópicos priorizados pelos últimos simulados; cópia dos quick actions reflete banco noturno e cache de repertórios.
 
 ## Como abrir
 

@@ -1,13 +1,20 @@
 package com.apexenem.android.ui.nav
 
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -23,6 +30,29 @@ sealed class Dest(val route: String, val label: String, val icon: ImageVector) {
     data object Perfil : Dest("perfil", "Perfil", Icons.Outlined.Person)
 }
 private val tabs = listOf(Dest.Dashboard, Dest.Redacao, Dest.Simulado, Dest.Aulas, Dest.Perfil)
+private val tabOrder = tabs.mapIndexed { i, d -> d.route to i }.toMap()
+
+private const val SLIDE_MS = 280
+private const val FADE_MS = 220
+
+private fun direction(from: NavBackStackEntry, to: NavBackStackEntry): AnimatedContentTransitionScope.SlideDirection {
+    val a = tabOrder[from.destination.route] ?: 0
+    val b = tabOrder[to.destination.route] ?: 0
+    return if (b >= a) AnimatedContentTransitionScope.SlideDirection.Left
+    else AnimatedContentTransitionScope.SlideDirection.Right
+}
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.enter(): EnterTransition =
+    slideIntoContainer(
+        towards = direction(initialState, targetState),
+        animationSpec = tween(SLIDE_MS),
+    ) + fadeIn(animationSpec = tween(FADE_MS))
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.exit(): ExitTransition =
+    slideOutOfContainer(
+        towards = direction(initialState, targetState),
+        animationSpec = tween(SLIDE_MS),
+    ) + fadeOut(animationSpec = tween(FADE_MS))
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,7 +91,11 @@ fun AppNavHost() {
         NavHost(
             navController = nav,
             startDestination = Dest.Dashboard.route,
-            modifier = Modifier.padding(inner)
+            modifier = Modifier.padding(inner),
+            enterTransition = { enter() },
+            exitTransition = { exit() },
+            popEnterTransition = { enter() },
+            popExitTransition = { exit() },
         ) {
             composable(Dest.Dashboard.route) { DashboardScreen() }
             composable(Dest.Redacao.route) { RedacaoScreen() }

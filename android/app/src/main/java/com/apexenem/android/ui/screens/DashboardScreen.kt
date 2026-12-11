@@ -26,10 +26,10 @@ private data class QuickAction(val title: String, val subtitle: String, val icon
 @Composable
 fun DashboardScreen() {
     val actions = listOf(
-        QuickAction("Corrigir redação", "Nota 0–1000 em segundos", Icons.Outlined.EditNote, ApexColors.Blue600),
+        QuickAction("Corrigir redação", "Nota 0–1000 em segundos, 10 IAs", Icons.Outlined.EditNote, ApexColors.Blue600),
         QuickAction("Iniciar simulado", "Com cálculo TRI oficial", Icons.Outlined.Timer, ApexColors.Emerald),
-        QuickAction("Gerar questão IA", "No estilo ENEM", Icons.Outlined.Bolt, ApexColors.Purple600),
-        QuickAction("Repertórios", "Sugestões com fonte", Icons.Outlined.MenuBook, ApexColors.Amber),
+        QuickAction("Gerar questão IA", "Banco noturno + estilo ENEM", Icons.Outlined.Bolt, ApexColors.Purple600),
+        QuickAction("Repertórios", "Cache local, sem alucinação", Icons.Outlined.MenuBook, ApexColors.Amber),
     )
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -38,6 +38,7 @@ fun DashboardScreen() {
         item { Spacer(Modifier.height(12.dp)) }
         item { HeroCard() }
         item { StatsRow() }
+        item { ErrorBasedLessonCard() }
         item { Text("Comece agora", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, modifier = Modifier.padding(top = 8.dp)) }
         items(actions) { QuickActionCard(it) }
         item { WeeklyChallengeCard() }
@@ -114,6 +115,41 @@ private fun QuickActionCard(a: QuickAction) {
                 Text(a.subtitle, color = ApexColors.Slate500, fontSize = 12.sp)
             }
             Icon(Icons.Outlined.ChevronRight, null, tint = ApexColors.Slate400)
+        }
+    }
+}
+
+@Composable
+private fun ErrorBasedLessonCard() {
+    Card(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(ApexColors.Rose.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Outlined.AutoAwesome, null, tint = ApexColors.Rose, modifier = Modifier.size(18.dp)) }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Aula pelos seus erros reais", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+                    Text("3 tópicos priorizados pelos últimos simulados",
+                        fontSize = 11.sp, color = ApexColors.Slate500)
+                }
+                TextButton(onClick = {}) { Text("Ver", fontWeight = FontWeight.Bold) }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Estequiometria", "Era Vargas", "Exponenciais").forEach { topico ->
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(ApexColors.Slate100)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) { Text(topico, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = ApexColors.Slate600) }
+                }
+            }
         }
     }
 }
