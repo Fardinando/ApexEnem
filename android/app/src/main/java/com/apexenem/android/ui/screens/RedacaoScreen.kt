@@ -1,14 +1,17 @@
 package com.apexenem.android.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CameraAlt
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Send
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -17,10 +20,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.apexenem.android.ui.theme.ApexColors
+
+private val Emerald500 = Color(0xFF10B981)
+private val Amber500 = Color(0xFFF59E0B)
+private val Red500 = Color(0xFFEF4444)
+private val Indigo600 = Color(0xFF4F46E5)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -28,91 +38,337 @@ fun RedacaoScreen() {
     var tema by rememberSaveable { mutableStateOf("Desafios para o combate à desinformação digital no Brasil") }
     var texto by rememberSaveable { mutableStateOf("") }
     var corrigida by rememberSaveable { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableStateOf(0) }
+    var expanded by rememberSaveable { mutableStateOf(-1) }
 
-    Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
-        Text("Corrigir redação", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-        Text("A IA devolve nota e feedback por competência.", color = ApexColors.Slate500, fontSize = 12.sp)
-        Spacer(Modifier.height(16.dp))
-
-        OutlinedTextField(
-            value = tema, onValueChange = { tema = it },
-            label = { Text("Tema da redação") },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(10.dp))
-        OutlinedTextField(
-            value = texto, onValueChange = { texto = it },
-            label = { Text("Seu texto") },
-            placeholder = { Text("Cole ou digite aqui…") },
-            modifier = Modifier.fillMaxWidth().height(220.dp),
-        )
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(onClick = {}, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Outlined.CameraAlt, null)
-                Spacer(Modifier.width(6.dp))
-                Text("Enviar foto")
-            }
-            Button(
-                onClick = { corrigida = true },
-                modifier = Modifier.weight(1f).height(48.dp),
-                shape = RoundedCornerShape(12.dp),
-            ) {
-                Icon(Icons.Outlined.Send, null)
-                Spacer(Modifier.width(6.dp))
-                Text("Corrigir (13 moedas)")
-            }
-        }
-
-        if (corrigida) {
-            Spacer(Modifier.height(20.dp))
-            ScoreCard()
-            Spacer(Modifier.height(12.dp))
-            listOf(
-                "Competência 1" to 160,
-                "Competência 2" to 160,
-                "Competência 3" to 120,
-                "Competência 4" to 160,
-                "Competência 5" to 160,
-            ).forEach { CompetenciaRow(it.first, it.second) }
-        }
-    }
-}
-
-@Composable
-private fun ScoreCard() {
-    Box(
+    Column(
         Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(Brush.linearGradient(listOf(ApexColors.Blue600, ApexColors.Purple600)))
-            .padding(20.dp),
+            .fillMaxSize()
+            .background(ApexColors.Slate50)
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.CheckCircle, null, tint = Color.White)
-                Spacer(Modifier.width(6.dp))
-                Text("Redação corrigida", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text("Corrigir Redação", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate800)
+            Text("Correção por IA seguindo a Cartilha ENEM 2025", fontSize = 11.sp, color = ApexColors.Slate500)
+        }
+
+        Card(
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            border = androidx.compose.foundation.BorderStroke(1.dp, ApexColors.Slate200),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                FieldLabel("Tema da Redação")
+                OutlinedTextField(
+                    value = tema, onValueChange = { tema = it },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = ApexColors.Blue600,
+                        unfocusedBorderColor = ApexColors.Slate200,
+                        focusedContainerColor = ApexColors.Slate50,
+                        unfocusedContainerColor = ApexColors.Slate50,
+                    ),
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, color = ApexColors.Slate800),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(ApexColors.Slate100)
+                        .padding(4.dp),
+                ) {
+                    TabPill("Digitar", tab == 0, Modifier.weight(1f)) { tab = 0 }
+                    TabPill("Enviar Foto", tab == 1, Modifier.weight(1f)) { tab = 1 }
+                }
+
+                if (tab == 0) {
+                    FieldLabel("Conteúdo do Texto")
+                    val palavras = (texto.length / 5.5).toInt()
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("${texto.length} chars · ~$palavras palavras", fontSize = 10.sp, color = ApexColors.Slate400, fontFamily = FontFamily.Monospace)
+                        Text(
+                            if (palavras >= 250) "✓ Tamanho ideal" else "Meta: ~300 palavras",
+                            fontSize = 10.sp, fontFamily = FontFamily.Monospace,
+                            color = if (palavras >= 250) Emerald500 else ApexColors.Slate400,
+                            fontWeight = if (palavras >= 250) FontWeight.Bold else FontWeight.Normal,
+                        )
+                    }
+                    if (texto.isNotEmpty()) {
+                        val progress = (palavras.toFloat() / 300f).coerceIn(0f, 1f)
+                        val color = when {
+                            palavras >= 300 -> Emerald500
+                            palavras >= 250 -> ApexColors.Blue600
+                            else -> Amber500
+                        }
+                        Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(ApexColors.Slate100)) {
+                            Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(color))
+                        }
+                    }
+
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(320.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(1.dp, ApexColors.Slate200, RoundedCornerShape(12.dp))
+                            .background(Color.White),
+                    ) {
+                        Row(Modifier.fillMaxSize()) {
+                            Column(
+                                Modifier
+                                    .width(36.dp)
+                                    .fillMaxHeight()
+                                    .background(ApexColors.Slate50)
+                                    .padding(vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                (1..20).forEach { n ->
+                                    Text(
+                                        n.toString().padStart(2, '0'),
+                                        fontSize = 10.sp,
+                                        color = ApexColors.Slate400,
+                                        fontFamily = FontFamily.Monospace,
+                                        modifier = Modifier.padding(vertical = 2.dp),
+                                    )
+                                }
+                            }
+                            TextField(
+                                value = texto, onValueChange = { texto = it },
+                                placeholder = {
+                                    Text(
+                                        "Mínimo 8 linhas. Escreva seus parágrafos de introdução, desenvolvimento e proposta de intervenção…",
+                                        fontSize = 12.sp, color = ApexColors.Slate400,
+                                    )
+                                },
+                                colors = TextFieldDefaults.colors(
+                                    focusedContainerColor = Color.White,
+                                    unfocusedContainerColor = Color.White,
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent,
+                                ),
+                                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, color = ApexColors.Slate800, lineHeight = 20.sp),
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+                } else {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(220.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(ApexColors.Slate50)
+                            .border(2.dp, ApexColors.Slate200, RoundedCornerShape(22.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(
+                                Modifier
+                                    .size(56.dp)
+                                    .clip(RoundedCornerShape(28.dp))
+                                    .background(ApexColors.Blue600.copy(alpha = 0.10f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Outlined.FileUpload, null, tint = ApexColors.Blue600, modifier = Modifier.size(26.dp))
+                            }
+                            Text("Clique para selecionar foto", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ApexColors.Slate800)
+                            Text("Ou arraste da galeria", fontSize = 11.sp, color = ApexColors.Slate400)
+                            Text("SUPORTA PNG, JPG, JPEG ATÉ 10MB", fontSize = 9.sp, color = ApexColors.Slate400, fontFamily = FontFamily.Monospace)
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = { corrigida = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ApexColors.Blue600, contentColor = Color.White),
+                ) {
+                    Icon(Icons.Outlined.AutoAwesome, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("CORRIGIR COM IA GRATUITA", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                }
             }
-            Spacer(Modifier.height(8.dp))
-            Text("760", color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.Black)
-            Text("de 1000 · nível excelente", color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp)
+        }
+
+        if (!corrigida) {
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.6f)),
+                border = androidx.compose.foundation.BorderStroke(2.dp, ApexColors.Slate200),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(
+                        Modifier
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(28.dp))
+                            .background(ApexColors.Slate100),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Outlined.HelpOutline, null, tint = ApexColors.Blue600, modifier = Modifier.size(28.dp))
+                    }
+                    Text("Aguardando Redação", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = ApexColors.Slate800)
+                    Text(
+                        "Insira o seu título, digite ou envie uma foto do texto manuscrito pra que a IA faça a análise.",
+                        fontSize = 11.sp, color = ApexColors.Slate500, lineHeight = 15.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        } else {
+            CorrectionResult(tema = tema, expanded = expanded, onToggle = { expanded = if (expanded == it) -1 else it })
         }
     }
 }
 
 @Composable
-private fun CompetenciaRow(nome: String, nota: Int) {
-    Card(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(nome, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            Text(
-                "$nota",
-                color = if (nota >= 160) ApexColors.Emerald else ApexColors.Amber,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 18.sp,
+private fun CorrectionResult(tema: String, expanded: Int, onToggle: (Int) -> Unit) {
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        border = androidx.compose.foundation.BorderStroke(1.dp, ApexColors.Slate200),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Brush.horizontalGradient(listOf(Color(0xFF1D4ED8), ApexColors.Blue600, Indigo600)))
+                    .padding(16.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Box(Modifier.clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = 0.15f)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                            Text("NOTA FINAL DO PROFESSOR", color = Color(0xFFDBEAFE), fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(tema, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 18.sp)
+                        Spacer(Modifier.height(4.dp))
+                        Text("Avaliado em 11/12/2026", color = Color(0xFFDBEAFE), fontSize = 10.sp)
+                    }
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White.copy(alpha = 0.12f))
+                            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("820", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Black)
+                            Text("/ 1000", color = Color(0xFFBFDBFE), fontSize = 10.sp)
+                        }
+                    }
+                }
+            }
+
+            SectionTitle("FEEDBACK GERAL DIAGNÓSTICO")
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(ApexColors.Slate50)
+                    .padding(12.dp),
+            ) {
+                Text(
+                    "Texto consistente, com domínio da norma culta e argumentação sólida. A proposta de intervenção pode ser mais específica quanto ao agente e ao modo de execução.",
+                    fontSize = 12.sp, color = ApexColors.Slate600, lineHeight = 17.sp,
+                )
+            }
+
+            SectionTitle("COMPETÊNCIAS DO ENEM")
+            val comps = listOf(
+                Comp(1, "Norma culta", 180, "Bom domínio das regras gramaticais e ortográficas."),
+                Comp(2, "Compreensão", 160, "Entendimento do tema demonstrado, mas com algumas tangenciais."),
+                Comp(3, "Argumentação", 180, "Organização clara de ideias com repertório sociocultural pertinente."),
+                Comp(4, "Linguagem", 160, "Uso adequado de conectivos; alguns períodos poderiam ser mais concisos."),
+                Comp(5, "Intervenção", 140, "Proposta presente, mas carente de detalhamento (agente, ação, modo, finalidade)."),
             )
-            Text(" / 200", color = ApexColors.Slate500, fontSize = 12.sp)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                comps.forEachIndexed { i, c -> CompetenciaItem(c, expanded == i) { onToggle(i) } }
+            }
         }
+    }
+}
+
+private data class Comp(val n: Int, val nome: String, val nota: Int, val feedback: String)
+
+@Composable
+private fun CompetenciaItem(c: Comp, expanded: Boolean, onToggle: () -> Unit) {
+    val color = when {
+        c.nota >= 180 -> Emerald500
+        c.nota >= 140 -> Amber500
+        else -> Red500
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .border(1.dp, ApexColors.Slate200, RoundedCornerShape(12.dp))
+            .background(ApexColors.Slate50.copy(alpha = 0.5f))
+            .clickable { onToggle() }
+            .padding(12.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(color.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("C${c.n}", color = color, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Monospace)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(c.nome, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ApexColors.Slate800)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.weight(1f).height(5.dp).clip(RoundedCornerShape(3.dp)).background(ApexColors.Slate200)) {
+                        Box(Modifier.fillMaxWidth(c.nota / 200f).fillMaxHeight().background(color))
+                    }
+                    Text("${c.nota}/200", fontSize = 10.sp, color = color, fontWeight = FontWeight.Bold)
+                }
+            }
+            Icon(Icons.Outlined.ExpandMore, null, tint = ApexColors.Slate400)
+        }
+        if (expanded) {
+            Spacer(Modifier.height(8.dp))
+            Text(c.feedback, fontSize = 11.sp, color = ApexColors.Slate600, lineHeight = 15.sp)
+        }
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(text, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate400, fontFamily = FontFamily.Monospace)
+}
+
+@Composable
+private fun FieldLabel(text: String) {
+    Text(text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = ApexColors.Slate600)
+}
+
+@Composable
+private fun TabPill(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) Color.White else Color.Transparent)
+            .clickable { onClick() }
+            .padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+            color = if (selected) ApexColors.Blue600 else ApexColors.Slate500,
+        )
     }
 }
