@@ -119,14 +119,13 @@ fun LoginScreen(onEnter: () -> Unit) {
             .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState()),
     ) {
-        // Hero gradiente (equivalente à coluna 5 do AuthView web, adaptada pra largura total mobile)
-        HeroSection()
 
         // Card do formulário (equivalente à coluna 7 do AuthView)
         Column(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
+                .statusBarsPadding()
                 .padding(top = 20.dp, bottom = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -298,6 +297,8 @@ fun LoginScreen(onEnter: () -> Unit) {
                 color = ApexColors.Slate400,
             )
         }
+        // Hero roxo agora fica abaixo do formulario (pedido do Fernando)
+        HeroSection()
     }
 }
 
