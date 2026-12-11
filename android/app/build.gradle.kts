@@ -30,6 +30,7 @@ android {
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${secret("APEX_SUPABASE_ANON_KEY")}\"")
         buildConfigField("String", "API_URL", "\"${secret("APEX_API_URL")}\"")
         buildConfigField("String", "IA_URL", "\"${secret("APEX_IA_URL")}\"")
+        buildConfigField("String", "HCAPTCHA_SITE_KEY", "\"${secret("APEX_HCAPTCHA_SITE_KEY")}\"")
 
         manifestPlaceholders["admobAppId"] = secret("ADMOB_APP_ID", "ca-app-pub-0000000000000000~0000000000")
     }
@@ -68,6 +69,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.play.services.ads)
+    implementation(libs.hcaptcha.sdk)
 
     debugImplementation(libs.androidx.ui.tooling)
 }

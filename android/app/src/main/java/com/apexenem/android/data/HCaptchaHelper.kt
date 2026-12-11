@@ -1,0 +1,37 @@
+package com.apexenem.android.data
+
+import android.app.Activity
+import com.apexenem.android.BuildConfig
+import com.hcaptcha.sdk.HCaptcha
+import com.hcaptcha.sdk.HCaptchaConfig
+import com.hcaptcha.sdk.HCaptchaSize
+import com.hcaptcha.sdk.HCaptchaTheme
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+
+object HCaptchaHelper {
+    val siteKey: String get() = BuildConfig.HCAPTCHA_SITE_KEY
+    val isEnabled: Boolean get() = siteKey.isNotBlank()
+
+    /** Mostra o desafio hCaptcha e devolve o token (ou null se falhar/cancelar). */
+    suspend fun verify(activity: Activity, darkTheme: Boolean = false): String? {
+        if (!isEnabled) return null
+        return suspendCancellableCoroutine { cont ->
+            val config = HCaptchaConfig.builder()
+                .siteKey(siteKey)
+                .size(HCaptchaSize.NORMAL)
+                .theme(if (darkTheme) HCaptchaTheme.DARK else HCaptchaTheme.LIGHT)
+                .loading(true)
+                .hideDialog(false)
+                .build()
+            val client = HCaptcha.getClient(activity).setup(config)
+            client.addOnSuccessListener { response ->
+                if (cont.isActive) cont.resume(response.tokenResult)
+            }
+            client.addOnFailureListener { _ ->
+                if (cont.isActive) cont.resume(null)
+            }
+            client.verifyWithHCaptcha()
+        }
+    }
+}

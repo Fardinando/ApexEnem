@@ -34,8 +34,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import android.app.Activity
 import androidx.compose.ui.platform.LocalContext
 import com.apexenem.android.data.ApexApi
+import com.apexenem.android.data.HCaptchaHelper
 import com.apexenem.android.data.SessionStore
 import com.apexenem.android.ui.components.Logo
 import com.apexenem.android.ui.components.LogoVariant
@@ -79,8 +81,21 @@ fun LoginScreen(onEnter: () -> Unit) {
         }
         loading = true
         scope.launch {
-            val result = if (isLogin) ApexApi.signIn(email, senha)
-            else ApexApi.signUp(email, senha, nome.ifBlank { email.substringBefore("@") })
+            // Se hCaptcha estiver configurado, pede o token primeiro.
+            var captcha: String? = null
+            if (HCaptchaHelper.isEnabled) {
+                val activity = ctx as? Activity
+                if (activity != null) {
+                    captcha = HCaptchaHelper.verify(activity)
+                    if (captcha == null) {
+                        loading = false
+                        errorMsg = "Verificação hCaptcha cancelada ou falhou."
+                        return@launch
+                    }
+                }
+            }
+            val result = if (isLogin) ApexApi.signIn(email, senha, captcha)
+            else ApexApi.signUp(email, senha, nome.ifBlank { email.substringBefore("@") }, captcha)
             loading = false
             when (result) {
                 is ApexApi.Result.Ok -> {
