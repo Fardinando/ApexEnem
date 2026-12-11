@@ -93,7 +93,7 @@ fun LoginScreen(onEnter: () -> Unit) {
                     captcha = HCaptchaHelper.verify(activity)
                     if (captcha == null) {
                         loading = false
-                        errorMsg = "Verificação hCaptcha cancelada ou falhou."
+                        errorMsg = "Verificação hCaptcha falhou: ${HCaptchaHelper.lastError ?: "cancelada"}"
                         return@launch
                     }
                 }

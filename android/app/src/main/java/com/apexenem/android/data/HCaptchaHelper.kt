@@ -12,6 +12,7 @@ import kotlin.coroutines.resume
 object HCaptchaHelper {
     val siteKey: String get() = BuildConfig.HCAPTCHA_SITE_KEY
     val isEnabled: Boolean get() = siteKey.isNotBlank()
+    var lastError: String? = null
 
     /** Mostra o desafio hCaptcha e devolve o token (ou null se falhar/cancelar). */
     suspend fun verify(activity: FragmentActivity, darkTheme: Boolean = false): String? {
@@ -19,6 +20,8 @@ object HCaptchaHelper {
         return suspendCancellableCoroutine { cont ->
             val config = HCaptchaConfig.builder()
                 .siteKey(siteKey)
+                // A site key so aceita os dominios cadastrados no painel hCaptcha; o app se apresenta como o site.
+                .host("apexenem.com.br")
                 .size(HCaptchaSize.NORMAL)
                 .theme(if (darkTheme) HCaptchaTheme.DARK else HCaptchaTheme.LIGHT)
                 .loading(true)
@@ -28,7 +31,8 @@ object HCaptchaHelper {
             client.addOnSuccessListener { response ->
                 if (cont.isActive) cont.resume(response.tokenResult)
             }
-            client.addOnFailureListener { _ ->
+            client.addOnFailureListener { e ->
+                lastError = e.message ?: e.hCaptchaError.toString()
                 if (cont.isActive) cont.resume(null)
             }
             runCatching { client.verifyWithHCaptcha() }.onFailure { if (cont.isActive) cont.resume(null) }
