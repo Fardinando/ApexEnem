@@ -34,9 +34,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.LocalContext
+import com.apexenem.android.data.ApexApi
+import com.apexenem.android.data.SessionStore
 import com.apexenem.android.ui.components.Logo
 import com.apexenem.android.ui.components.LogoVariant
 import com.apexenem.android.ui.theme.ApexColors
+import kotlinx.coroutines.launch
 
 // Cores exatas do AuthView web: bg-gradient-to-br from-[#1b1574] via-[#3525cd] to-[#712ae2]
 private val HeroStart = Color(0xFF1B1574)
@@ -53,6 +57,42 @@ fun LoginScreen(onEnter: () -> Unit) {
     var nome by rememberSaveable { mutableStateOf("") }
     var showPassword by rememberSaveable { mutableStateOf(false) }
     var acceptedTerms by rememberSaveable { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val store = remember { SessionStore(ctx) }
+
+    fun submit() {
+        errorMsg = null
+        if (email.isBlank() || senha.isBlank()) {
+            errorMsg = "Preencha e-mail e senha."
+            return
+        }
+        if (!isLogin && !acceptedTerms) {
+            errorMsg = "Aceite os Termos e a Política de Privacidade."
+            return
+        }
+        if (!isLogin && senha.length < 8) {
+            errorMsg = "A senha precisa de pelo menos 8 caracteres."
+            return
+        }
+        loading = true
+        scope.launch {
+            val result = if (isLogin) ApexApi.signIn(email, senha)
+            else ApexApi.signUp(email, senha, nome.ifBlank { email.substringBefore("@") })
+            loading = false
+            when (result) {
+                is ApexApi.Result.Ok -> {
+                    store.save(result.value)
+                    onEnter()
+                }
+                is ApexApi.Result.Err -> {
+                    errorMsg = result.message
+                }
+            }
+        }
+    }
 
     Column(
         Modifier
@@ -173,9 +213,23 @@ fun LoginScreen(onEnter: () -> Unit) {
                         }
                     }
 
+                    errorMsg?.let { msg ->
+                        Spacer(Modifier.height(10.dp))
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFFFEE2E2))
+                                .padding(10.dp),
+                        ) {
+                            Text("Aviso: $msg", fontSize = 11.sp, color = Color(0xFF991B1B), lineHeight = 15.sp)
+                        }
+                    }
+
                     Spacer(Modifier.height(18.dp))
                     Button(
-                        onClick = onEnter,
+                        onClick = { submit() },
+                        enabled = !loading,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp),
@@ -185,9 +239,19 @@ fun LoginScreen(onEnter: () -> Unit) {
                             contentColor = Color.White,
                         ),
                     ) {
-                        Text(if (isLogin) "Entrar" else "Criar Conta", fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.width(6.dp))
-                        Icon(Icons.Outlined.ArrowForward, null)
+                        if (loading) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("Aguarde…", fontWeight = FontWeight.Bold)
+                        } else {
+                            Text(if (isLogin) "Entrar" else "Criar Conta", fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.width(6.dp))
+                            Icon(Icons.Outlined.ArrowForward, null)
+                        }
                     }
 
                     Spacer(Modifier.height(14.dp))

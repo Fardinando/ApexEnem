@@ -1,8 +1,19 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
 }
+
+// Le local.properties (gitignored) e injeta chaves no BuildConfig.
+// Se o arquivo nao existir, cai pra valores vazios e o app roda em modo "sem chaves".
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+fun secret(key: String, default: String = "") = (localProps[key] as? String ?: default)
 
 android {
     namespace = "com.apexenem.android"
@@ -13,7 +24,14 @@ android {
         minSdk = 24
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.0-mockup"
+        versionName = "0.3.0"
+
+        buildConfigField("String", "SUPABASE_URL", "\"${secret("APEX_SUPABASE_URL")}\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"${secret("APEX_SUPABASE_ANON_KEY")}\"")
+        buildConfigField("String", "API_URL", "\"${secret("APEX_API_URL")}\"")
+        buildConfigField("String", "IA_URL", "\"${secret("APEX_IA_URL")}\"")
+
+        manifestPlaceholders["admobAppId"] = secret("ADMOB_APP_ID", "ca-app-pub-0000000000000000~0000000000")
     }
     buildTypes {
         release {
@@ -25,7 +43,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 }
 
 dependencies {
@@ -40,5 +61,13 @@ dependencies {
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.coil.compose)
+
+    // Real integration
+    implementation(libs.okhttp)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.androidx.datastore.preferences)
+    implementation(libs.play.services.ads)
+
     debugImplementation(libs.androidx.ui.tooling)
 }

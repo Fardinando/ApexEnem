@@ -32,6 +32,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import kotlinx.coroutines.launch
 import com.apexenem.android.ui.screens.*
 import com.apexenem.android.ui.theme.ApexColors
 import com.apexenem.android.ui.theme.ThemeMode
@@ -73,10 +74,16 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.exit(): ExitTransi
 @Composable
 fun AppNavHost() {
     val nav = rememberNavController()
-    var loggedIn by rememberSaveable { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val store = remember { com.apexenem.android.data.SessionStore(ctx) }
+    val scope = rememberCoroutineScope()
+    val session by store.flow.collectAsState(initial = com.apexenem.android.data.Session(null, null, null, null))
+
+    // Estado em andamento enquanto o DataStore nao emitiu ainda
+    val loggedIn = session.isLoggedIn
 
     if (!loggedIn) {
-        LoginScreen(onEnter = { loggedIn = true })
+        LoginScreen(onEnter = { /* DataStore ja atualizou, recomposicao cuida */ })
         return
     }
 
@@ -110,7 +117,18 @@ fun AppNavHost() {
             composable(Dest.Redacao.route) { RedacaoScreen() }
             composable(Dest.Simulado.route) { SimuladoScreen() }
             composable(Dest.Aulas.route) { AulasScreen() }
-            composable(Dest.Perfil.route) { PerfilScreen(onLogout = { loggedIn = false }) }
+            composable(Dest.Perfil.route) {
+                PerfilScreen(
+                    userName = session.name ?: "Estudante",
+                    userEmail = session.email ?: "",
+                    onLogout = {
+                        scope.launch {
+                            session.accessToken?.let { com.apexenem.android.data.ApexApi.signOut(it) }
+                            store.clear()
+                        }
+                    },
+                )
+            }
         }
     }
 }

@@ -1,0 +1,10 @@
+# Copie este arquivo para local.properties (que e gitignored)
+# e substitua os valores pelos reais. Sem ele o app sobe mas o login nao funciona.
+
+sdk.dir=<caminho do seu Android SDK>
+
+APEX_SUPABASE_URL=https://seu-projeto.supabase.co
+APEX_SUPABASE_ANON_KEY=seu-anon-jwt
+APEX_API_URL=https://apexenem.com.br
+APEX_IA_URL=https://apexenem-ia.onrender.com
+ADMOB_APP_ID=ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY

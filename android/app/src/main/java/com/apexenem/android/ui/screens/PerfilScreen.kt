@@ -55,7 +55,15 @@ private val Orange500 = Color(0xFFF97316)
 private val Rose500 = Color(0xFFF43F5E)
 
 @Composable
-fun PerfilScreen(onLogout: () -> Unit) {
+fun PerfilScreen(
+    userName: String = "Estudante",
+    userEmail: String = "",
+    onLogout: () -> Unit,
+) {
+    val initials = userName.trim().split(" ").let {
+        if (it.size == 1) it[0].take(2).uppercase()
+        else (it.first().take(1) + it.last().take(1)).uppercase()
+    }
     Column(
         Modifier
             .fillMaxSize()
@@ -79,11 +87,11 @@ fun PerfilScreen(onLogout: () -> Unit) {
                         .background(Brush.linearGradient(listOf(ApexColors.Blue600, Indigo600))),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("FS", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(initials, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("Fernando Sousa", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate800)
-                    Text("fernando@apexenem.com.br", fontSize = 11.sp, color = ApexColors.Slate500)
+                    Text(userName, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate800)
+                    Text(userEmail, fontSize = 11.sp, color = ApexColors.Slate500)
                     Spacer(Modifier.height(4.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Pill("PLANO FREE", ApexColors.Blue600)
