@@ -344,7 +344,7 @@ private fun SubBlock(icon: ImageVector, color: Color, title: String, items: List
 }
 
 /** Reduz para 512px, JPEG, envia ao bucket avatars e grava profiles.avatar (igual uploadAvatar do web). */
-private suspend fun uploadAvatar(ctx: android.content.Context, uri: android.net.Uri): String {
+internal suspend fun uploadAvatar(ctx: android.content.Context, uri: android.net.Uri): String {
     val B = com.apexenem.android.data.Backend
     val uid = B.userId() ?: throw Exception("sessão inválida")
     val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

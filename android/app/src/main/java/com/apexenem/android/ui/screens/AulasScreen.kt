@@ -402,6 +402,7 @@ private fun VideoPlayerScreen(v: VideoLesson, userName: String, userId: String, 
     // Tela cheia: paisagem + esconde barras do sistema
     DisposableEffect(fullscreen) {
         val act = activity
+        com.apexenem.android.ui.nav.Immersive.on = fullscreen
         if (act != null) {
             val ctl = androidx.core.view.WindowCompat.getInsetsController(act.window, act.window.decorView)
             if (fullscreen) {
@@ -414,6 +415,7 @@ private fun VideoPlayerScreen(v: VideoLesson, userName: String, userId: String, 
             }
         }
         onDispose {
+            com.apexenem.android.ui.nav.Immersive.on = false
             if (fullscreen && act != null) {
                 act.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                 androidx.core.view.WindowCompat.getInsetsController(act.window, act.window.decorView).show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
@@ -437,15 +439,14 @@ private fun VideoPlayerScreen(v: VideoLesson, userName: String, userId: String, 
         }
     }
 
-    if (fullscreen) { playerBox(Modifier.fillMaxSize()); return }
-
     Column(Modifier.fillMaxSize().background(Color.Black)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.statusBarsPadding()) {
+        // Mesmo lugar na composicao nos dois modos: o PlayerView nao e recriado ao entrar/sair da tela cheia
+        if (!fullscreen) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.statusBarsPadding()) {
             IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, "Voltar", tint = Color.White) }
             Text(v.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
         }
-        playerBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
-        if (v.hasCaptions) Text("Legendas em português disponíveis (botão CC).", color = Color(0xFF94A3B8), fontSize = 11.sp, modifier = Modifier.padding(16.dp, 8.dp))
+        playerBox(if (fullscreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+        if (v.hasCaptions && !fullscreen) Text("Legendas em português disponíveis (botão CC).", color = Color(0xFF94A3B8), fontSize = 11.sp, modifier = Modifier.padding(16.dp, 8.dp))
         error?.let { Text(it, color = Color(0xFFFCA5A5), fontSize = 12.sp, modifier = Modifier.padding(16.dp)) }
     }
 }

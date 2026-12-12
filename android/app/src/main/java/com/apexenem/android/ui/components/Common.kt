@@ -88,7 +88,7 @@ fun AreaChips(areas: List<String>, selected: String, onSelect: (String) -> Unit)
 @Composable
 private fun Modifier.horizontalScrollSafe() = this.then(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()))
 
-/** Questao de multipla escolha com correcao e explicacao (Questoes IA, Aprendizado). */
+/** Questao de multipla escolha com correcao e explicacao (Questoes IA). */
 data class McQuestion(val statement: String, val options: List<String>, val correct: Int, val explanation: String, val topic: String? = null)
 
 @Composable

@@ -43,6 +43,9 @@ import com.apexenem.android.ui.theme.ApexColors
 import com.apexenem.android.ui.theme.ThemeMode
 import com.apexenem.android.ui.theme.ThemePrefs
 
+/** Ligado pelo player em tela cheia: some a barra inferior e as margens do sistema. */
+object Immersive { var on by mutableStateOf(false) }
+
 sealed class Dest(val route: String, val label: String, val icon: ImageVector) {
     data object Dashboard : Dest("dashboard", "Início", Icons.Outlined.Home)
     data object Redacao : Dest("redacao", "Redação", Icons.Outlined.EditNote)
@@ -53,7 +56,7 @@ sealed class Dest(val route: String, val label: String, val icon: ImageVector) {
 }
 // Igual MAIN_TABS do Sidebar.tsx + botão "Mais"
 private val tabs = listOf(Dest.Dashboard, Dest.Redacao, Dest.Aulas, Dest.Simulado, Dest.Perguntas)
-private val extraRoutes = listOf("perfil", "aprendizado", "repertorios", "salas", "config", "planos")
+private val extraRoutes = listOf("perfil", "repertorios", "salas", "config", "planos")
 private val tabOrder = tabs.mapIndexed { i, d -> d.route to i }.toMap()
 
 private const val SLIDE_MS = 280
@@ -85,9 +88,9 @@ fun AppNavHost() {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val store = remember { com.apexenem.android.data.SessionStore(ctx) }
     val scope = rememberCoroutineScope()
-    val session by store.flow.collectAsState(initial = com.apexenem.android.data.Session(null, null, null, null))
-
-    // Estado em andamento enquanto o DataStore nao emitiu ainda
+    val stored by store.flow.collectAsState(initial = null)
+    // Enquanto o DataStore nao emitiu, fundo vazio: evita piscar o login (e pedir senha salva) para quem ja entrou
+    val session = stored ?: run { Box(Modifier.fillMaxSize().background(ApexColors.Slate50)); return }
     val loggedIn = session.isLoggedIn
 
     if (!loggedIn) {
@@ -117,7 +120,7 @@ fun AppNavHost() {
 
     Scaffold(
         bottomBar = {
-            ApexBottomBar(
+            if (!Immersive.on) ApexBottomBar(
                 currentRoute = currentRoute,
                 onTabClick = { route -> go(route) },
                 onMore = { showMore = true },
@@ -127,7 +130,7 @@ fun AppNavHost() {
         NavHost(
             navController = nav,
             startDestination = Dest.Dashboard.route,
-            modifier = Modifier.padding(inner),
+            modifier = if (Immersive.on) Modifier else Modifier.padding(inner),
             enterTransition = { enter() },
             exitTransition = { exit() },
             popEnterTransition = { enter() },
@@ -137,10 +140,9 @@ fun AppNavHost() {
             composable(Dest.Redacao.route) { RedacaoScreen() }
             composable(Dest.Simulado.route) { SimuladoScreen() }
             composable(Dest.Perguntas.route) { PerguntasScreen() }
-            composable("aprendizado") { AprendizadoScreen(onBack = { nav.popBackStack() }) }
             composable("repertorios") { RepertoriosScreen(onBack = { nav.popBackStack() }) }
             composable("salas") { SalasScreen(onBack = { nav.popBackStack() }) }
-            composable("config") { ConfiguracoesScreen(onBack = { nav.popBackStack() }, onLogout = logout) }
+            composable("config") { ConfiguracoesScreen(userEmail = session.email ?: "", onBack = { nav.popBackStack() }, onLogout = logout) }
             composable("planos") { PlanosScreen(onBack = { nav.popBackStack() }) }
             composable(Dest.Aulas.route) { AulasScreen(userName = session.name ?: "", userId = session.accessToken?.let { com.apexenem.android.data.Backend.jwtClaim(it, "sub") }?.take(8) ?: "") }
             composable(Dest.Perfil.route) {
@@ -211,7 +213,6 @@ private fun MoreSheet(name: String, email: String, onDismiss: () -> Unit, onGo: 
             }
             item(Icons.Outlined.LocalLibrary, "Repertórios", null) { onGo("repertorios") }
             item(Icons.Outlined.Groups, "Salas (competição)", null) { onGo("salas") }
-            item(Icons.Outlined.School, "Aprendizado", null) { onGo("aprendizado") }
             item(Icons.Outlined.WorkspacePremium, "Planos & Moedas", Color(0xFFF59E0B)) { onGo("planos") }
             item(Icons.Outlined.Person, "Meu Perfil", null) { onGo("perfil") }
             item(Icons.Outlined.Settings, "Configurações", null) { onGo("config") }

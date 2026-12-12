@@ -174,6 +174,11 @@ object Backend {
         }, true)
     }
 
+    /** GET /auth/v1/user (traz os fatores de 2FA da conta). */
+    suspend fun authUser(): JsonElement = json.parseToJsonElement(execute({ t ->
+        Request.Builder().url("$sbUrl/auth/v1/user").addHeader("apikey", sbKey).addHeader("Authorization", "Bearer ${t ?: sbKey}").get().build()
+    }, true))
+
     /** Upload no Supabase Storage (bucket avatars) e devolve a URL publica. */
     suspend fun storageUpload(bucket: String, path: String, bytes: ByteArray, contentType: String): String {
         execute({ t ->

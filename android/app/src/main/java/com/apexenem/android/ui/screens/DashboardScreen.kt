@@ -457,12 +457,10 @@ private fun DicaCard(onNavigate: (String) -> Unit) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             DicaLi("🎯", "Próximo Passo Recomendado:", Color.White, "Corrija uma Redação enviando uma foto da sua folha manuscrita para simular o dia de prova.")
             DicaLi("🪄", "Praticar:", Color.White, "Gere 3 questões mágicas focadas nas matérias mais desafiadoras selecionadas.")
-            DicaLi("🐐", "Duolingo do ENEM:", Color(0xFF34D399), "Pratique nas trilhas de micro-desafios gamificados da nossa nova Arena de Aprendizado.")
         }
         HorizontalDivider(color = Color(0xFF1E293B), modifier = Modifier.padding(top = 24.dp))
         FlowRow(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             DicaBtn("Mágica de Questões", Color(0xFF1E293B), Color(0xFF334155)) { onNavigate("perguntas") }
-            DicaBtn("🐐 Jogar Arena", Emerald600, null) { onNavigate("aprendizado") }
             DicaBtn("Fazer Simulado", ApexColors.Blue600, null) { onNavigate("simulado") }
         }
     }

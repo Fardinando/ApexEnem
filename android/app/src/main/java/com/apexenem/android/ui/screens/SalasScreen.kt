@@ -94,8 +94,12 @@ fun SalasScreen(onBack: () -> Unit) {
         (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("código", code)); copied = code
     }
     fun share(sala: JsonElement?) {
-        val msg = "🏆 Vem competir comigo no *${sala.str("name")}* no ApexEnem!\n\nUse o código *${sala.str("code")}* em https://apexenem.com.br/"
-        ctx.openUrl("https://wa.me/?text=" + java.net.URLEncoder.encode(msg, "UTF-8"))
+        val msg = "🏆 Vem competir comigo no ${sala.str("name")} no ApexEnem!\n\nUse o código ${sala.str("code")} em https://apexenem.com.br/"
+        // Folha de compartilhar do Android: a pessoa escolhe o app (WhatsApp, Instagram, Telegram, SMS, copiar...)
+        runCatching {
+            ctx.startActivity(android.content.Intent.createChooser(
+                android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, msg), "Convidar amigos"))
+        }
     }
     LaunchedEffect(Unit) { refresh() }
 

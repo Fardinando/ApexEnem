@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Visibility
@@ -47,6 +48,8 @@ import com.apexenem.android.data.SessionStore
 import com.apexenem.android.ui.components.Logo
 import com.apexenem.android.ui.components.LogoVariant
 import com.apexenem.android.ui.theme.ApexColors
+import androidx.lifecycle.lifecycleScope
+import com.apexenem.android.data.SavedPasswords
 import kotlinx.coroutines.launch
 
 // Cores exatas do AuthView web: bg-gradient-to-br from-[#1b1574] via-[#3525cd] to-[#712ae2]
@@ -69,6 +72,8 @@ fun LoginScreen(onEnter: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember { SessionStore(ctx) }
+
+    var pickedPassword by remember { mutableStateOf<String?>(null) }
 
     fun submit() {
         errorMsg = null
@@ -108,6 +113,10 @@ fun LoginScreen(onEnter: () -> Unit) {
             loading = false
             when (result) {
                 is ApexApi.Result.Ok -> {
+                    val act = ctx.findFragmentActivity()
+                    val (e, s) = email to senha
+                    // No escopo da Activity: esta tela sai de cena assim que a sessao e salva
+                    if (act != null && s != pickedPassword) act.lifecycleScope.launch { SavedPasswords.offerSave(act, e, s) }
                     store.save(result.value)
                     onEnter()
                 }
@@ -117,6 +126,20 @@ fun LoginScreen(onEnter: () -> Unit) {
             }
         }
     }
+
+    // Folha do Google com as senhas salvas de apexenem.com.br
+    fun useSaved(auto: Boolean) {
+        val act = ctx.findFragmentActivity() ?: return
+        scope.launch {
+            when (val r = SavedPasswords.pick(act)) {
+                is SavedPasswords.Result.Found -> { isLogin = true; email = r.email; senha = r.password; pickedPassword = r.password; submit() }
+                SavedPasswords.Result.Cancelled -> Unit
+                SavedPasswords.Result.None -> if (!auto) errorMsg = "Nenhuma senha do ApexEnem salva na conta Google deste celular."
+                SavedPasswords.Result.Unavailable -> if (!auto) errorMsg = "Não foi possível abrir as senhas salvas."
+            }
+        }
+    }
+    LaunchedEffect(Unit) { useSaved(auto = true) }
 
     Column(
         Modifier
@@ -276,6 +299,16 @@ fun LoginScreen(onEnter: () -> Unit) {
                             Text(if (isLogin) "Entrar" else "Criar Conta", fontWeight = FontWeight.Bold)
                             Spacer(Modifier.width(6.dp))
                             Icon(Icons.Outlined.ArrowForward, null)
+                        }
+                    }
+
+                    if (isLogin) {
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedButton(onClick = { useSaved(auto = false) }, enabled = !loading, shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                            Icon(Icons.Outlined.Key, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Usar senha salva", fontWeight = FontWeight.Bold)
                         }
                     }
 
