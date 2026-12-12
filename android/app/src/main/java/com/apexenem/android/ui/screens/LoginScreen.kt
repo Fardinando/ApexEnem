@@ -1,5 +1,10 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.apexenem.android.ui.screens
 
+import androidx.compose.ui.composed
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -178,6 +183,7 @@ fun LoginScreen(onEnter: () -> Unit) {
                         placeholder = "nome@exemplo.com",
                         leading = Icons.Outlined.Email,
                         keyboardType = KeyboardType.Email,
+                        autofill = listOf(androidx.compose.ui.autofill.AutofillType.EmailAddress, androidx.compose.ui.autofill.AutofillType.Username),
                     )
                     Spacer(Modifier.height(14.dp))
 
@@ -204,6 +210,7 @@ fun LoginScreen(onEnter: () -> Unit) {
                         onTrailingClick = { showPassword = !showPassword },
                         keyboardType = KeyboardType.Password,
                         visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        autofill = listOf(if (isLogin) androidx.compose.ui.autofill.AutofillType.Password else androidx.compose.ui.autofill.AutofillType.NewPassword),
                     )
 
                     if (!isLogin) {
@@ -458,6 +465,7 @@ private fun OutlinedField(
     onTrailingClick: (() -> Unit)? = null,
     keyboardType: KeyboardType = KeyboardType.Text,
     visualTransformation: VisualTransformation = VisualTransformation.None,
+    autofill: List<androidx.compose.ui.autofill.AutofillType> = emptyList(),
 ) {
     OutlinedTextField(
         value = value,
@@ -484,8 +492,20 @@ private fun OutlinedField(
             unfocusedContainerColor = ApexColors.Slate50,
         ),
         textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, color = ApexColors.Slate800),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().then(if (autofill.isEmpty()) Modifier else Modifier.autofill(autofill, onValueChange)),
     )
+}
+
+/** Liga o campo ao preenchimento automático do Android (Google Senhas). Com o assetlinks.json do site,
+ *  o sistema oferece as senhas salvas de apexenem.com.br. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+private fun Modifier.autofill(types: List<androidx.compose.ui.autofill.AutofillType>, onFill: (String) -> Unit): Modifier = composed {
+    val node = remember { androidx.compose.ui.autofill.AutofillNode(autofillTypes = types, onFill = onFill) }
+    val tree = androidx.compose.ui.platform.LocalAutofillTree.current
+    val af = androidx.compose.ui.platform.LocalAutofill.current
+    DisposableEffect(node) { tree += node; onDispose { } }
+    this.onGloballyPositioned { node.boundingBox = it.boundsInWindow() }
+        .onFocusChanged { if (it.isFocused) af?.requestAutofillForNode(node) else af?.cancelAutofillForNode(node) }
 }
 
 

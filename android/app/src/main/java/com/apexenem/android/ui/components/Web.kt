@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -222,3 +223,66 @@ fun WebBadge(text: String, fg: Color, bg: Color, radius: Dp = 4.dp) {
 }
 
 val WebBlueGradient get() = Brush.horizontalGradient(listOf(Color(0xFF1D4ED8), Color(0xFF2563EB), Color(0xFF4F46E5)))
+
+private val MD_IMG = Regex("""!\[([^\]]*)\]\(([^)\s]+)\)""")
+private val URL_IMG = Regex("""https?://\S+\.(?:png|jpg|jpeg|gif|webp|svg)(?:\?\S*)?""", RegexOption.IGNORE_CASE)
+
+/** Divide o texto em trechos de texto e URLs de imagem (markdown ![](url) ou URL solta), igual ao renderContent do site. */
+fun splitRich(text: String): List<Pair<Boolean, String>> {
+    val hits = (MD_IMG.findAll(text).map { it.range to it.groupValues[2] } +
+        URL_IMG.findAll(text).map { it.range to it.value }).sortedBy { it.first.first }
+    val out = mutableListOf<Pair<Boolean, String>>(); var last = 0
+    for ((r, url) in hits) {
+        if (r.first < last) continue
+        if (r.first > last) out += false to text.substring(last, r.first)
+        out += true to url; last = r.last + 1
+    }
+    if (last < text.length) out += false to text.substring(last)
+    return out.map { (img, s) -> img to if (img) s else cleanMath(s) }.filter { it.second.isNotBlank() }
+}
+
+/** LaTeX simples para texto legível ($x^2$ -> x²; \frac{a}{b} -> a/b). */
+fun cleanMath(s: String): String = s
+    .replace(Regex("""\$\$?([^$]+)\$\$?""")) { m ->
+        m.groupValues[1].replace(Regex("""\\frac\{([^}]*)\}\{([^}]*)\}"""), "($1)/($2)")
+            .replace(Regex("""\\sqrt\{([^}]*)\}"""), "√($1)").replace("\\cdot", "·").replace("\\times", "×")
+            .replace("\\pi", "π").replace("\\Delta", "Δ").replace("\\alpha", "α").replace("\\beta", "β").replace("\\theta", "θ")
+            .replace("\\%", "%").replace("\\leq", "≤").replace("\\geq", "≥").replace("\\neq", "≠").replace("\\,", " ")
+            .replace(Regex("""\^\{?2\}?"""), "²").replace(Regex("""\^\{?3\}?"""), "³")
+            .replace(Regex("""\\text\{([^}]*)\}"""), "$1").replace(Regex("""\\(left|right)"""), "").replace("{", "").replace("}", "")
+    }
+
+/** Enunciado/alternativa com imagens embutidas (corrige questões do ENEM com figuras). */
+@Composable
+fun RichText(text: String, fontSize: androidx.compose.ui.unit.TextUnit, color: Color, lineHeight: androidx.compose.ui.unit.TextUnit,
+             fontWeight: FontWeight? = null, fontStyle: androidx.compose.ui.text.font.FontStyle? = null, extraImage: String? = null) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        extraImage?.let { WebImage(it) }
+        splitRich(text).forEach { (img, s) ->
+            if (img) WebImage(s) else Text(s.trim('\n'), fontSize = fontSize, color = color, lineHeight = lineHeight, fontWeight = fontWeight, fontStyle = fontStyle)
+        }
+    }
+}
+
+@Composable
+fun WebImage(url: String) {
+    coil.compose.SubcomposeAsyncImage(
+        model = url, contentDescription = "Imagem da questão",
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color.White).border(1.dp, W.borderStrong, RoundedCornerShape(8.dp)),
+        contentScale = androidx.compose.ui.layout.ContentScale.FillWidth,
+        loading = { Box(Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) { androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) } },
+    )
+}
+
+/** Cabeçalho das telas abertas pelo menu "Mais": voltar + h1 + descrição. */
+@Composable
+fun WebBackHeader(title: String, subtitle: String?, onBack: () -> Unit) {
+    Column {
+        Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onBack).padding(vertical = 4.dp, horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ArrowBack, "Voltar", tint = W.muted, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp)); Text("Voltar", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = W.muted)
+        }
+        Spacer(Modifier.height(12.dp))
+        WebHeader(title, subtitle)
+    }
+}

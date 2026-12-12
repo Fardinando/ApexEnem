@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.apexenem.android",
+      "sha256_cert_fingerprints": [
+        "FB:C2:B8:C5:F4:6B:3A:5F:A2:A5:16:A7:42:B3:3F:91:F7:05:17:AD:5B:B4:5D:71:41:88:DD:B2:95:CC:C0:56"
+      ]
+    }
+  }
+]

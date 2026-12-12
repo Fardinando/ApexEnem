@@ -5,7 +5,7 @@ sdk.dir=<caminho do seu Android SDK>
 
 APEX_SUPABASE_URL=https://seu-projeto.supabase.co
 APEX_SUPABASE_ANON_KEY=seu-anon-jwt
-APEX_API_URL=https://apexenem.com.br
+APEX_API_URL=https://www.apexenem.com.br
 APEX_IA_URL=https://apexenem-ia.onrender.com
 APEX_HCAPTCHA_SITE_KEY=sua-hcaptcha-site-key-publica
 ADMOB_APP_ID=ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY

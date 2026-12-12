@@ -97,8 +97,8 @@ private val Inner get() = if (ApexColors.isDarkNow) Color(0x990F172A) else Color
 private val InnerBorder get() = if (ApexColors.isDarkNow) Color(0x991E293B) else Color(0x99E2E8F0)
 private val Mono = com.apexenem.android.ui.theme.ApexMono
 
-private data class Ach(val title: String, val desc: String, val icon: String, val ok: (DashData) -> Boolean)
-private val ACHS = listOf(
+internal data class Ach(val title: String, val desc: String, val icon: String, val ok: (DashData) -> Boolean)
+internal val ACHS = listOf(
     Ach("Primeira Redação", "Enviou sua primeira redação para correção", "✍️") { it.essays.size >= 1 },
     Ach("Escritor Dedicado", "Enviou 5 redações", "📝") { it.essays.size >= 5 },
     Ach("Mestre da Escrita", "Enviou 10 redações", "📚") { it.essays.size >= 10 },
@@ -529,7 +529,7 @@ private fun LineChart(scores: List<Int>) {
 }
 
 @Composable
-private fun Radar(values: List<Int>) {
+internal fun Radar(values: List<Int>) {
     val ring = if (ApexColors.isDarkNow) Color(0xFF1E293B) else Color(0xFFE2E8F0)
     val c = if (ApexColors.isDarkNow) ApexColors.Blue400 else Color(0xFF3B82F6)
     val labels = listOf("Norma Culta", "Compreensão", "Argumentação", "Linguagem", "Intervenção")
@@ -626,7 +626,7 @@ internal fun levelFromXp(xp: Int): Triple<Int, Int, Float> {
     return Triple(level + 1, next, ((xp - cur).toFloat() / (next - cur)).coerceIn(0f, 1f))
 }
 
-private fun levelTitle(l: Int) = when {
+internal fun levelTitle(l: Int) = when {
     l <= 2 -> "Calouro"; l <= 5 -> "Estudante"; l <= 8 -> "Disciplinado"; l <= 12 -> "Experiente"
     l <= 15 -> "Mestre"; l <= 18 -> "Lenda"; else -> "Apex Master"
 }

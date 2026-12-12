@@ -1,5 +1,10 @@
 package com.apexenem.android.ui.nav
 
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import com.apexenem.android.data.int
+import com.apexenem.android.data.str
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -149,6 +154,7 @@ fun AppNavHost() {
     }
     if (showMore) MoreSheet(
         name = session.name ?: "Estudante",
+        email = session.email ?: "",
         onDismiss = { showMore = false },
         onGo = { showMore = false; nav.navigate(it) { launchSingleTop = true } },
         onLogout = { showMore = false; logout() },
@@ -157,45 +163,86 @@ fun AppNavHost() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MoreSheet(name: String, onDismiss: () -> Unit, onGo: (String) -> Unit, onLogout: () -> Unit) {
+private fun MoreSheet(name: String, email: String, onDismiss: () -> Unit, onGo: (String) -> Unit, onLogout: () -> Unit) {
     var reward by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = ApexColors.Card) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    var confirmOut by remember { mutableStateOf(false) }
+    var prof by remember { mutableStateOf<kotlinx.serialization.json.JsonElement?>(null) }
+    LaunchedEffect(Unit) {
+        val uid = com.apexenem.android.data.Backend.userId()
+        if (uid != null) prof = runCatching { com.apexenem.android.data.Backend.sbSelect("profiles", "id=eq.$uid&select=avatar,streak,total_xp,target_score").firstOrNull() }.getOrNull()
+    }
+    val dark = ApexColors.isDarkNow
+    // Igual ao bottom sheet "Mais" do Sidebar.tsx
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = ApexColors.Card, dragHandle = null, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
+        Column(Modifier.padding(20.dp).navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                val avatar = prof.str("avatar")
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (dark) Color(0x66172554) else Color(0xFFEFF6FF)), contentAlignment = Alignment.Center) {
+                    if (avatar != null) coil.compose.AsyncImage(avatar, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                    else Text(initials(name), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (dark) Color(0xFF60A5FA) else Color(0xFF2563EB))
+                }
+                Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(name, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = ApexColors.Slate800)
-                    Text("Plano ${com.apexenem.android.data.Wallet.plan.uppercase()} · ${com.apexenem.android.data.Wallet.coins ?: "—"} moedas", fontSize = 12.sp, color = ApexColors.Slate500)
+                    Text(name, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ApexColors.Slate800, maxLines = 1)
+                    Text(email, fontSize = 10.sp, color = Color(0xFF94A3B8), maxLines = 1)
                 }
-                if (com.apexenem.android.data.Wallet.adsEnabled) TextButton(onClick = { reward = true }) { Text("+5 moedas") }
+                Icon(Icons.Outlined.Close, "Fechar menu", tint = Color(0xFF94A3B8), modifier = Modifier.size(20.dp).clickable { onDismiss() })
             }
-            HorizontalDivider(color = ApexColors.Slate200, modifier = Modifier.padding(vertical = 8.dp))
-            listOf(
-                Triple("perfil", "Meu Perfil", Icons.Outlined.Person),
-                Triple("aprendizado", "Aprendizado", Icons.Outlined.School),
-                Triple("repertorios", "Repertórios", Icons.Outlined.LocalLibrary),
-                Triple("salas", "Salas", Icons.Outlined.Groups),
-                Triple("planos", "Planos", Icons.Outlined.WorkspacePremium),
-                Triple("config", "Configurações", Icons.Outlined.Settings),
-            ).forEach { (route, label, icon) ->
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onGo(route) }.padding(vertical = 12.dp, horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Icon(icon, null, tint = ApexColors.Blue600)
-                    Text(label, fontWeight = FontWeight.SemiBold, color = ApexColors.Slate800)
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                val amberBg = if (dark) Color(0x80451A03) else Color(0xFFFFFBEB); val amberFg = if (dark) Color(0xFFFBBF24) else Color(0xFFB45309)
+                Chip(Icons.Filled.LocalFireDepartment, "${prof.int("streak") ?: 1}d", amberBg, amberFg, Color(0xFFF59E0B))
+                Chip(Icons.Outlined.Bolt, "Nv.${com.apexenem.android.ui.screens.levelFromXp(prof.int("total_xp") ?: 0).first}",
+                    if (dark) Color(0x4D3B0764) else Color(0xFFFAF5FF), if (dark) Color(0xFFC084FC) else Color(0xFF9333EA))
+                Chip(Icons.Outlined.TrackChanges, "Meta: ${prof.int("target_score") ?: 750}",
+                    if (dark) Color(0x4D172554) else Color(0xFFEFF6FF), if (dark) Color(0xFF60A5FA) else Color(0xFF2563EB))
+                Chip(Icons.Outlined.MonetizationOn, "${com.apexenem.android.data.Wallet.coins ?: "—"}", amberBg, amberFg) { if (com.apexenem.android.data.Wallet.adsEnabled) reward = true }
+            }
+            Spacer(Modifier.height(16.dp))
+            HorizontalDivider(color = if (dark) Color(0xFF1E293B) else Color(0xFFE2E8F0))
+            Spacer(Modifier.height(16.dp))
+            val item: @Composable (androidx.compose.ui.graphics.vector.ImageVector, String, Color?, () -> Unit) -> Unit = { icon, label, tint, click ->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = click).padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(icon, null, tint = tint ?: (if (dark) Color(0xFFCBD5E1) else Color(0xFF475569)), modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (dark) Color(0xFFCBD5E1) else Color(0xFF475569))
                 }
             }
-            HorizontalDivider(color = ApexColors.Slate200, modifier = Modifier.padding(vertical = 8.dp))
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onLogout() }.padding(vertical = 12.dp, horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Icon(Icons.Outlined.Logout, null, tint = Color(0xFFDC2626))
-                Text("Sair", fontWeight = FontWeight.SemiBold, color = Color(0xFFDC2626))
+            item(Icons.Outlined.LocalLibrary, "Repertórios", null) { onGo("repertorios") }
+            item(Icons.Outlined.Groups, "Salas (competição)", null) { onGo("salas") }
+            item(Icons.Outlined.School, "Aprendizado", null) { onGo("aprendizado") }
+            item(Icons.Outlined.WorkspacePremium, "Planos & Moedas", Color(0xFFF59E0B)) { onGo("planos") }
+            item(Icons.Outlined.Person, "Meu Perfil", null) { onGo("perfil") }
+            item(Icons.Outlined.Settings, "Configurações", null) { onGo("config") }
+            item(if (dark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode, if (dark) "Modo Claro" else "Modo Escuro", if (dark) Color(0xFFF59E0B) else Color(0xFF2563EB)) {
+                ThemePrefs.mode = if (dark) ThemeMode.Light else ThemeMode.Dark
+            }
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { confirmOut = true }.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Logout, null, tint = Color(0xFFDC2626), modifier = Modifier.size(18.dp)); Spacer(Modifier.width(12.dp))
+                Text("Sair", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
             }
         }
     }
+    if (confirmOut) AlertDialog(onDismissRequest = { confirmOut = false }, text = { Text("Deseja sair?") },
+        confirmButton = { TextButton({ confirmOut = false; onLogout() }) { Text("Sair", color = Color(0xFFDC2626)) } },
+        dismissButton = { TextButton({ confirmOut = false }) { Text("Cancelar") } })
     if (reward) com.apexenem.android.ui.components.RewardDialog("Ganhar moedas", "Assista a um anúncio até o fim para ganhar +5 moedas.") { reward = false }
+}
+
+@Composable
+private fun Chip(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, bg: Color, fg: Color, iconTint: Color = fg, onClick: (() -> Unit)? = null) {
+    Row(Modifier.clip(RoundedCornerShape(50)).background(bg).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        .padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = iconTint, modifier = Modifier.size(14.dp)); Spacer(Modifier.width(4.dp))
+        Text(text, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = fg)
+    }
+}
+
+private fun initials(n: String): String {
+    val p = n.trim().split(" ").filter { it.isNotBlank() }
+    return when { p.isEmpty() -> "E"; p.size == 1 -> p[0].take(2).uppercase(); else -> "${p[0][0]}${p.last()[0]}".uppercase() }
 }
 
 /** Nav mobile idêntica ao Sidebar.tsx:58-90 do web. */

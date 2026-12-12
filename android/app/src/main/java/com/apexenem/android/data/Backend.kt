@@ -39,7 +39,8 @@ object Backend {
 
     class ApiException(message: String, val code: Int = 0) : Exception(message)
 
-    private val apiBase get() = BuildConfig.API_URL.trimEnd('/')
+    /** Sempre com www: apexenem.com.br redireciona (308) e o OkHttp descarta o token ao trocar de host. */
+    val apiBase: String get() = BuildConfig.API_URL.trimEnd('/').replace("://apexenem.com.br", "://www.apexenem.com.br")
     private val sbUrl get() = BuildConfig.SUPABASE_URL.trimEnd('/')
     private val sbKey get() = BuildConfig.SUPABASE_ANON_KEY
 

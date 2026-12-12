@@ -250,8 +250,7 @@ private fun ActiveExam(
         }
         HorizontalDivider(color = W.border)
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            q.image?.let { coil.compose.AsyncImage(it, "Questão", Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).border(1.dp, W.borderStrong, RoundedCornerShape(8.dp))) }
-            Text(q.statement, fontSize = 14.sp, color = W.title, lineHeight = 23.sp)
+            RichText(q.statement, 14.sp, W.title, 23.sp, extraImage = q.image)
         }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             q.options.forEach { (letter, text, img) ->
@@ -267,9 +266,8 @@ private fun ActiveExam(
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.padding(top = 2.dp)) {
-                        img?.let { coil.compose.AsyncImage(it, "Opção $letter", Modifier.fillMaxWidth().padding(bottom = 4.dp)) }
-                        Text(text, fontSize = 12.sp, lineHeight = 19.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
-                            color = if (sel) (if (ApexColors.isDarkNow) Color(0xFF93C5FD) else Color(0xFF1E3A8A)) else (if (ApexColors.isDarkNow) Color(0xFFCBD5E1) else Color(0xFF334155)))
+                        RichText(text, 12.sp, if (sel) (if (ApexColors.isDarkNow) Color(0xFF93C5FD) else Color(0xFF1E3A8A)) else (if (ApexColors.isDarkNow) Color(0xFFCBD5E1) else Color(0xFF334155)),
+                            19.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal, extraImage = img)
                     }
                 }
             }
@@ -392,8 +390,7 @@ private fun ResultCard(qs: List<SimQ>, answers: Map<Int, String>, subject: Strin
                         Text(if (ok) "Acertou ✓" else "Sua: ${answers[i] ?: "—"} | Correto: ${q.correct}", fontSize = 12.sp, fontWeight = FontWeight.Bold,
                             color = if (ok) Color(0xFF16A34A) else Color(0xFFEF4444))
                     }
-                    q.image?.let { coil.compose.AsyncImage(it, "Questão", Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))) }
-                    Text(q.statement, fontSize = 12.sp, fontStyle = FontStyle.Italic, color = if (ApexColors.isDarkNow) Color(0xFFE2E8F0) else Color(0xFF1E293B), lineHeight = 19.sp)
+                    RichText(q.statement, 12.sp, if (ApexColors.isDarkNow) Color(0xFFE2E8F0) else Color(0xFF1E293B), 19.sp, fontStyle = FontStyle.Italic, extraImage = q.image)
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (ApexColors.isDarkNow) Color(0xFF0F172A) else Color.White)
                         .border(1.dp, W.border, RoundedCornerShape(8.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
