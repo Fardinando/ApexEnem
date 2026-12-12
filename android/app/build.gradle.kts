@@ -18,6 +18,7 @@ fun secret(key: String, default: String = "") = (localProps[key] as? String)?.tr
 android {
     namespace = "com.apexenem.android"
     compileSdk = 35
+    testOptions { unitTests { isIncludeAndroidResources = true; all { it.systemProperty("roborazzi.test.record", "true"); it.maxHeapSize = "2g" } } }
 
     defaultConfig {
         applicationId = "com.apexenem.android"
@@ -95,4 +96,12 @@ dependencies {
     implementation(libs.media3.ui)
 
     debugImplementation(libs.androidx.ui.tooling)
+
+    // Screenshots das telas na JVM (comparar com o site)
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.40.1")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.40.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

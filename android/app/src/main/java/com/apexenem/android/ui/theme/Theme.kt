@@ -32,6 +32,7 @@ object ApexColors {
     val Slate800 get() = if (d) Color(0xFFF1F5F9) else Color(0xFF1E293B)
     val Slate900 get() = if (d) Color(0xFFF8FAFC) else Color(0xFF0F172A)
     /** Fundo de cards (bg-white / dark:bg-[#1e293b]). */
+    val isDarkNow get() = d
     val Card get() = if (d) Color(0xFF1E293B) else Color.White
     val Dark = Color(0xFF0A0814)
 }
@@ -89,7 +90,30 @@ fun ApexEnemTheme(content: @Composable () -> Unit) {
     ThemePrefs.isDark = darkTheme
     MaterialTheme(
         colorScheme = if (darkTheme) DarkScheme else LightScheme,
-        typography = Typography,
+        typography = InterTypography,
         content = content,
+    )
+}
+
+
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+private fun interAt(w: Int, file: Int) = androidx.compose.ui.text.font.Font(
+    file, androidx.compose.ui.text.font.FontWeight(w),
+    variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w)),
+)
+
+/** Inter (igual ao site: --font-sans / --font-display). */
+val Inter = androidx.compose.ui.text.font.FontFamily(listOf(300, 400, 500, 600, 700, 800, 900).map { interAt(it, com.apexenem.android.R.font.inter) })
+/** JetBrains Mono (igual ao site: --font-mono). */
+val ApexMono = androidx.compose.ui.text.font.FontFamily(listOf(400, 500, 600, 700, 800).map { interAt(it, com.apexenem.android.R.font.jetbrains_mono) })
+
+private val InterTypography = Typography.let { t ->
+    fun androidx.compose.ui.text.TextStyle.i() = copy(fontFamily = Inter)
+    androidx.compose.material3.Typography(
+        displayLarge = t.displayLarge.i(), displayMedium = t.displayMedium.i(), displaySmall = t.displaySmall.i(),
+        headlineLarge = t.headlineLarge.i(), headlineMedium = t.headlineMedium.i(), headlineSmall = t.headlineSmall.i(),
+        titleLarge = t.titleLarge.i(), titleMedium = t.titleMedium.i(), titleSmall = t.titleSmall.i(),
+        bodyLarge = t.bodyLarge.i(), bodyMedium = t.bodyMedium.i(), bodySmall = t.bodySmall.i(),
+        labelLarge = t.labelLarge.i(), labelMedium = t.labelMedium.i(), labelSmall = t.labelSmall.i(),
     )
 }

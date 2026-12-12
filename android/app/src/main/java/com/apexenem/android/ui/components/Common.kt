@@ -95,7 +95,7 @@ data class McQuestion(val statement: String, val options: List<String>, val corr
 fun McQuestionCard(index: Int, q: McQuestion, onChoice: (Int) -> Unit = {}, onAnswered: (Boolean) -> Unit = {}) {
     var chosen by remember(q) { mutableStateOf<Int?>(null) }
     ApexCard {
-        Text("QUESTÃO $index" + (q.topic?.let { " · ${it.uppercase()}" } ?: ""), fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate400)
+        Text("QUESTÃO $index" + (q.topic?.let { " · ${it.uppercase()}" } ?: ""), fontSize = 10.sp, fontFamily = com.apexenem.android.ui.theme.ApexMono, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate400)
         Text(q.statement, fontSize = 13.sp, lineHeight = 19.sp, color = ApexColors.Slate800)
         q.options.forEachIndexed { i, opt ->
             val letter = ('A' + i).toString()
@@ -111,7 +111,7 @@ fun McQuestionCard(index: Int, q: McQuestion, onChoice: (Int) -> Unit = {}, onAn
                     .clickable(enabled = !answered) { chosen = i; onChoice(i); onAnswered(i == q.correct) }.padding(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(letter, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, color = ApexColors.Blue600)
+                Text(letter, fontWeight = FontWeight.Black, fontFamily = com.apexenem.android.ui.theme.ApexMono, color = ApexColors.Blue600)
                 Text(opt, fontSize = 12.sp, lineHeight = 17.sp, color = ApexColors.Slate800, modifier = Modifier.weight(1f))
             }
         }

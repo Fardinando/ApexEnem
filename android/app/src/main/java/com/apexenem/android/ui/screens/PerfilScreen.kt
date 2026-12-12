@@ -171,7 +171,7 @@ fun PerfilScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(s.icon, null, tint = s.color, modifier = Modifier.size(14.dp))
-                            Text(s.label.uppercase(), fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = ApexColors.Slate500)
+                            Text(s.label.uppercase(), fontSize = 10.sp, fontFamily = com.apexenem.android.ui.theme.ApexMono, fontWeight = FontWeight.Bold, color = ApexColors.Slate500)
                         }
                         Text(s.value, fontSize = 13.sp, fontWeight = FontWeight.Black, color = s.color)
                     }
@@ -185,7 +185,7 @@ fun PerfilScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Icon(Icons.Outlined.TrendingUp, null, tint = Emerald500, modifier = Modifier.size(12.dp))
-                        Text("PONTOS FORTES (> 70%)", fontSize = 9.sp, color = Emerald500, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold)
+                        Text("PONTOS FORTES (> 70%)", fontSize = 9.sp, color = Emerald500, fontFamily = com.apexenem.android.ui.theme.ApexMono, fontWeight = FontWeight.ExtraBold)
                     }
                     bySubject.filter { it.second > 70 }.forEach { StrengthBar(it.first, it.second, Emerald500, strong = true) }
                     if (bySubject.none { it.second > 70 }) Text("Faça simulados por matéria para descobrir.", fontSize = 10.sp, color = ApexColors.Slate400)
@@ -193,7 +193,7 @@ fun PerfilScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Icon(Icons.Outlined.TrendingDown, null, tint = Red500, modifier = Modifier.size(12.dp))
-                        Text("MELHORIAS (< 50%)", fontSize = 9.sp, color = Red500, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold)
+                        Text("MELHORIAS (< 50%)", fontSize = 9.sp, color = Red500, fontFamily = com.apexenem.android.ui.theme.ApexMono, fontWeight = FontWeight.ExtraBold)
                     }
                     bySubject.filter { it.second < 50 }.forEach { StrengthBar(it.first, it.second, Red500, strong = false) }
                     if (bySubject.none { it.second < 50 }) Text("Nenhuma matéria abaixo de 50%.", fontSize = 10.sp, color = ApexColors.Slate400)
@@ -271,7 +271,7 @@ fun PerfilScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column {
-                        Text(if (plan == "free") "FREE (atual)" else "FREE", fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = ApexColors.Slate500)
+                        Text(if (plan == "free") "FREE (atual)" else "FREE", fontSize = 10.sp, fontFamily = com.apexenem.android.ui.theme.ApexMono, fontWeight = FontWeight.Bold, color = ApexColors.Slate500)
                         Text("15 moedas/semana · +5 por anúncio", fontSize = 11.sp, color = ApexColors.Slate600)
                     }
                     Text("R\$ 0", fontSize = 15.sp, fontWeight = FontWeight.Black, color = ApexColors.Slate800)
@@ -286,7 +286,7 @@ fun PerfilScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column {
-                        Text(if (plan == "pro") "PRO (atual)" else "PRO", fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = Color(0xFFDBEAFE))
+                        Text(if (plan == "pro") "PRO (atual)" else "PRO", fontSize = 10.sp, fontFamily = com.apexenem.android.ui.theme.ApexMono, fontWeight = FontWeight.Bold, color = Color(0xFFDBEAFE))
                         Text("600 moedas/mês · sem anúncios", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
                     }
                     Column(horizontalAlignment = Alignment.End) {
@@ -323,7 +323,7 @@ private fun Pill(text: String, color: Color) {
             .background(color.copy(alpha = 0.12f))
             .padding(horizontal = 6.dp, vertical = 2.dp),
     ) {
-        Text(text, fontSize = 9.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = color)
+        Text(text, fontSize = 9.sp, fontFamily = com.apexenem.android.ui.theme.ApexMono, fontWeight = FontWeight.Bold, color = color)
     }
 }
 
@@ -341,7 +341,7 @@ private fun StrengthBar(name: String, pct: Int, color: Color, strong: Boolean) {
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(name, fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = color)
+            Text(name, fontSize = 10.sp, fontFamily = com.apexenem.android.ui.theme.ApexMono, fontWeight = FontWeight.Bold, color = color)
             Text("$pct%", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = color)
         }
         Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(color.copy(alpha = 0.2f))) {
@@ -401,7 +401,7 @@ private fun SectionCard(
                             .background(ApexColors.Blue600.copy(alpha = 0.08f))
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     ) {
-                        Text(it, fontSize = 9.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = ApexColors.Blue600)
+                        Text(it, fontSize = 9.sp, fontFamily = com.apexenem.android.ui.theme.ApexMono, fontWeight = FontWeight.Bold, color = ApexColors.Blue600)
                     }
                 }
             }

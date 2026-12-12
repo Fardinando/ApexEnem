@@ -146,7 +146,7 @@ private fun SimuladoResult(questions: List<SimQ>, answered: Map<Int, String>, sc
         Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = ApexColors.Card),
             border = androidx.compose.foundation.BorderStroke(1.dp, ApexColors.Slate200), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("RESULTADO · ${subject.uppercase()}", fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate500)
+                Text("RESULTADO · ${subject.uppercase()}", fontSize = 10.sp, fontFamily = com.apexenem.android.ui.theme.ApexMono, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate500)
                 Text("$score%", fontSize = 52.sp, fontWeight = FontWeight.Black, color = color)
                 val ok = questions.indices.count { answered[it] == questions[it].correct }
                 Text("$ok de ${questions.size} acertos", fontSize = 12.sp, color = ApexColors.Slate500)
@@ -160,9 +160,9 @@ private fun SimuladoResult(questions: List<SimQ>, answered: Map<Int, String>, sc
                     .border(1.dp, if (right) Emerald500 else Red500.copy(alpha = 0.5f), RoundedCornerShape(12.dp)).padding(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("${i + 1}", fontWeight = FontWeight.Black, color = ApexColors.Slate600, fontFamily = FontFamily.Monospace)
+                Text("${i + 1}", fontWeight = FontWeight.Black, color = ApexColors.Slate600, fontFamily = com.apexenem.android.ui.theme.ApexMono)
                 Text(q.statement.lineSequence().firstOrNull().orEmpty(), fontSize = 11.sp, color = ApexColors.Slate800, maxLines = 2, modifier = Modifier.weight(1f))
-                Text("${mine ?: "—"} / ${q.correct}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (right) Emerald600 else Red600, fontFamily = FontFamily.Monospace)
+                Text("${mine ?: "—"} / ${q.correct}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (right) Emerald600 else Red600, fontFamily = com.apexenem.android.ui.theme.ApexMono)
             }
         }
         Button(onClick = onRestart, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(12.dp),
@@ -198,7 +198,7 @@ private fun SimuladoConfig(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("ÁREA DE CONHECIMENTO", fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate500)
+                Text("ÁREA DE CONHECIMENTO", fontSize = 10.sp, fontFamily = com.apexenem.android.ui.theme.ApexMono, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate500)
                 val areas = listOf(
                     Triple("Geral", "EN", ApexColors.Slate600),
                     Triple("Recomendado", "IA", Color(0xFF6366F1)),
@@ -238,7 +238,7 @@ private fun SimuladoConfig(
                 }
 
                 Spacer(Modifier.height(4.dp))
-                Text("NÚMERO DE QUESTÕES", fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate500)
+                Text("NÚMERO DE QUESTÕES", fontSize = 10.sp, fontFamily = com.apexenem.android.ui.theme.ApexMono, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate500)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(5, 10, 15, 20, 45).forEach { n ->
                         Box(
@@ -340,13 +340,13 @@ private fun SimuladoActive(
             Column(Modifier.fillMaxWidth().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Outlined.Timer, null, tint = ApexColors.Blue600, modifier = Modifier.size(16.dp))
-                    Text("CRONÔMETRO", fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate500)
+                    Text("CRONÔMETRO", fontSize = 10.sp, fontFamily = com.apexenem.android.ui.theme.ApexMono, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate500)
                 }
                 Text(
                     "%02d:%02d".format(m, s),
-                    fontSize = 44.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = timerColor,
+                    fontSize = 44.sp, fontFamily = com.apexenem.android.ui.theme.ApexMono, fontWeight = FontWeight.ExtraBold, color = timerColor,
                 )
-                Text("${m}min restantes · $answeredCount/$total respondidas", fontSize = 10.sp, color = ApexColors.Slate400, fontFamily = FontFamily.Monospace)
+                Text("${m}min restantes · $answeredCount/$total respondidas", fontSize = 10.sp, color = ApexColors.Slate400, fontFamily = com.apexenem.android.ui.theme.ApexMono)
             }
         }
 
@@ -359,8 +359,8 @@ private fun SimuladoActive(
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("QUESTÃO ${currentIdx + 1} DE $total", fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate400)
-                    Text(subject.uppercase(), fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate400)
+                    Text("QUESTÃO ${currentIdx + 1} DE $total", fontSize = 10.sp, fontFamily = com.apexenem.android.ui.theme.ApexMono, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate400)
+                    Text(subject.uppercase(), fontSize = 10.sp, fontFamily = com.apexenem.android.ui.theme.ApexMono, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate400)
                 }
                 // Nav dots
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -385,7 +385,7 @@ private fun SimuladoActive(
                                 .clickable { onGoTo(i) },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text((i + 1).toString(), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = fg, fontFamily = FontFamily.Monospace)
+                            Text((i + 1).toString(), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = fg, fontFamily = com.apexenem.android.ui.theme.ApexMono)
                         }
                     }
                 }
@@ -394,7 +394,7 @@ private fun SimuladoActive(
                     Box(Modifier.weight(1f).height(5.dp).clip(RoundedCornerShape(3.dp)).background(ApexColors.Slate100)) {
                         Box(Modifier.fillMaxWidth(answeredCount.toFloat() / total).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(ApexColors.Blue600))
                     }
-                    Text("$answeredCount/$total", fontSize = 10.sp, color = ApexColors.Slate400, fontFamily = FontFamily.Monospace)
+                    Text("$answeredCount/$total", fontSize = 10.sp, color = ApexColors.Slate400, fontFamily = com.apexenem.android.ui.theme.ApexMono)
                 }
                 Divider(color = ApexColors.Slate200)
                 // Enunciado
@@ -423,7 +423,7 @@ private fun SimuladoActive(
                                 .background(if (isSel) ApexColors.Blue600 else ApexColors.Slate100),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(letter, fontSize = 12.sp, fontWeight = FontWeight.Black, color = if (isSel) Color.White else ApexColors.Slate600, fontFamily = FontFamily.Monospace)
+                            Text(letter, fontSize = 12.sp, fontWeight = FontWeight.Black, color = if (isSel) Color.White else ApexColors.Slate600, fontFamily = com.apexenem.android.ui.theme.ApexMono)
                         }
                         Column(Modifier.weight(1f)) {
                             if (text.isNotBlank()) Text(text, fontSize = 12.sp, color = ApexColors.Slate800, lineHeight = 17.sp)

@@ -114,10 +114,10 @@ fun RedacaoScreen() {
                     FieldLabel("Conteúdo do Texto")
                     val palavras = (texto.length / 5.5).toInt()
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("${texto.length} chars · ~$palavras palavras", fontSize = 10.sp, color = ApexColors.Slate400, fontFamily = FontFamily.Monospace)
+                        Text("${texto.length} chars · ~$palavras palavras", fontSize = 10.sp, color = ApexColors.Slate400, fontFamily = com.apexenem.android.ui.theme.ApexMono)
                         Text(
                             if (palavras >= 250) "✓ Tamanho ideal" else "Meta: ~300 palavras",
-                            fontSize = 10.sp, fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp, fontFamily = com.apexenem.android.ui.theme.ApexMono,
                             color = if (palavras >= 250) Emerald500 else ApexColors.Slate400,
                             fontWeight = if (palavras >= 250) FontWeight.Bold else FontWeight.Normal,
                         )
@@ -156,7 +156,7 @@ fun RedacaoScreen() {
                                         n.toString().padStart(2, '0'),
                                         fontSize = 10.sp,
                                         color = ApexColors.Slate400,
-                                        fontFamily = FontFamily.Monospace,
+                                        fontFamily = com.apexenem.android.ui.theme.ApexMono,
                                         modifier = Modifier.padding(vertical = 2.dp),
                                     )
                                 }
@@ -203,7 +203,7 @@ fun RedacaoScreen() {
                             }
                             Text(if (imageB64 != null) "Foto selecionada ✓ (toque para trocar)" else "Toque para selecionar foto", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ApexColors.Slate800)
                             Text("Ou arraste da galeria", fontSize = 11.sp, color = ApexColors.Slate400)
-                            Text("SUPORTA PNG, JPG, JPEG ATÉ 10MB", fontSize = 9.sp, color = ApexColors.Slate400, fontFamily = FontFamily.Monospace)
+                            Text("SUPORTA PNG, JPG, JPEG ATÉ 10MB", fontSize = 9.sp, color = ApexColors.Slate400, fontFamily = com.apexenem.android.ui.theme.ApexMono)
                         }
                     }
                 }
@@ -281,7 +281,7 @@ private fun CorrectionResult(c: Correction, expanded: Int, onToggle: (Int) -> Un
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f)) {
                         Box(Modifier.clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = 0.15f)).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                            Text("NOTA FINAL DO PROFESSOR", color = Color(0xFFDBEAFE), fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                            Text("NOTA FINAL DO PROFESSOR", color = Color(0xFFDBEAFE), fontSize = 9.sp, fontFamily = com.apexenem.android.ui.theme.ApexMono)
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(c.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 18.sp)
@@ -350,7 +350,7 @@ private fun CompetenciaItem(c: Comp, expanded: Boolean, onToggle: () -> Unit) {
                 Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(color.copy(alpha = 0.15f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("C${c.n}", color = color, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Monospace)
+                Text("C${c.n}", color = color, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, fontFamily = com.apexenem.android.ui.theme.ApexMono)
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
@@ -373,7 +373,7 @@ private fun CompetenciaItem(c: Comp, expanded: Boolean, onToggle: () -> Unit) {
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(text, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate400, fontFamily = FontFamily.Monospace)
+    Text(text, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate400, fontFamily = com.apexenem.android.ui.theme.ApexMono)
 }
 
 @Composable

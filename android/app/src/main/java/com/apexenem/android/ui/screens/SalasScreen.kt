@@ -123,7 +123,7 @@ fun SalasScreen(onBack: () -> Unit) {
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(s.str("name") ?: "", fontWeight = FontWeight.Bold, color = ApexColors.Slate800)
-                        Text("Código ${s.str("code")}", fontSize = 11.sp, color = ApexColors.Slate500, fontFamily = FontFamily.Monospace)
+                        Text("Código ${s.str("code")}", fontSize = 11.sp, color = ApexColors.Slate500, fontFamily = com.apexenem.android.ui.theme.ApexMono)
                     }
                     Text("›", fontSize = 22.sp, color = ApexColors.Slate400)
                 }

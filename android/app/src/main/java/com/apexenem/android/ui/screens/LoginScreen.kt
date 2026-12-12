@@ -293,7 +293,7 @@ fun LoginScreen(onEnter: () -> Unit) {
             Text(
                 "Estude com IAs de ponta para a Apex Enem.",
                 fontSize = 10.sp,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = com.apexenem.android.ui.theme.ApexMono,
                 color = ApexColors.Slate400,
             )
         }
@@ -400,7 +400,7 @@ private fun HeroSection() {
                 "PLATAFORMA EDUCACIONAL ADAPTATIVA © 2026",
                 color = Color.White.copy(alpha = 0.6f),
                 fontSize = 9.sp,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = com.apexenem.android.ui.theme.ApexMono,
             )
         }
     }
