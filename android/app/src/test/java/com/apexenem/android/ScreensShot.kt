@@ -26,4 +26,6 @@ class ScreensShot {
         captureRoboImage("build/shots/$name.png") { ApexEnemTheme { Box(Modifier.fillMaxSize().background(ApexColors.Slate50)) { content() } } }
     }
     @Test fun dashboard() = shot("dashboard") { DashboardContent(DashData("Fernando Anderson", 1000, 3, 3, 1250, emptyList(), emptyList(), emptyList()), "Fernando") }
+    @Test fun redacao() = shot("redacao") { RedacaoScreen() }
+    @Test fun simulado() = shot("simulado") { SimuladoScreen() }
 }

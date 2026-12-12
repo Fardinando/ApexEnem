@@ -1,110 +1,456 @@
 package com.apexenem.android.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.ArrowForward
-import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material.icons.outlined.TrackChanges
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.apexenem.android.ui.theme.ApexColors
+import androidx.compose.ui.window.Dialog
 import com.apexenem.android.data.Backend
 import com.apexenem.android.data.arr
 import com.apexenem.android.data.str
+import com.apexenem.android.ui.components.*
+import com.apexenem.android.ui.theme.ApexColors
+import com.apexenem.android.ui.theme.ApexMono
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
-
-private val Emerald500 = Color(0xFF10B981)
-private val Emerald600 = Color(0xFF059669)
-private val Amber500 = Color(0xFFF59E0B)
-private val Red500 = Color(0xFFEF4444)
-private val Red600 = Color(0xFFDC2626)
+import kotlinx.serialization.json.*
 
 data class SimQ(
     val id: String, val statement: String, val image: String?,
     val options: List<Triple<String, String, String?>>, val correct: String,
 )
 
-private enum class Phase { Config, Loading, Active, Result }
+private const val MIN_Q = 3
+private const val MAX_Q = 15
+private const val SEC_PER_Q = 180
+private val SUBJECT_OPTIONS = listOf("Recomendado", "Matemática", "Natureza", "Humanas", "Linguagens", "Geral")
+private val SUBJECT_LABELS = mapOf(
+    "Linguagens" to "Linguagens e Códigos", "Humanas" to "Ciências Humanas", "Natureza" to "Ciências da Natureza",
+    "Matemática" to "Matemática", "Geral" to "Geral (Todas as Áreas)", "Recomendado" to "Recomendado (Baseado no seu desempenho)",
+)
+private val GREEN_GRAD = Brush.horizontalGradient(listOf(Color(0xFF21C55D), Color(0xFF04A753)))
 
+/** Clone de SimuladosView.tsx (layout mobile do site). */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SimuladoScreen() {
-    var phase by remember { mutableStateOf(Phase.Config) }
-    var subject by rememberSaveable { mutableStateOf("Geral") }
-    var count by rememberSaveable { mutableStateOf(10) }
-    var questions by remember { mutableStateOf<List<SimQ>>(emptyList()) }
-    var currentIdx by remember { mutableStateOf(0) }
-    val answered = remember { mutableStateMapOf<Int, String>() }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
-    var scorePercent by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
+    var selected by rememberSaveable { mutableStateOf("Recomendado") }
+    var count by rememberSaveable { mutableIntStateOf(5) }
+    var loading by remember { mutableStateOf(false) }
+    var loadErr by remember { mutableStateOf<String?>(null) }
+    var recommended by remember { mutableStateOf("Matemática") }
+    var questions by remember { mutableStateOf<List<SimQ>>(emptyList()) }
+    var subject by remember { mutableStateOf("") }
+    var active by remember { mutableStateOf(false) }
+    var idx by remember { mutableIntStateOf(0) }
+    val answers = remember { mutableStateMapOf<Int, String>() }
+    var timeLeft by remember { mutableIntStateOf(0) }
+    var startedAt by remember { mutableLongStateOf(0L) }
+    var score by remember { mutableStateOf<Int?>(null) }
+    var avgTime by remember { mutableIntStateOf(0) }
+    var saved by remember { mutableStateOf(false) }
+    var showFinish by remember { mutableStateOf(false) }
+    var showCancel by remember { mutableStateOf(false) }
 
-    fun finish() {
-        val correct = questions.indices.count { answered[it] == questions[it].correct }
-        scorePercent = if (questions.isEmpty()) 0 else Math.round(correct * 100f / questions.size)
-        phase = Phase.Result
+    // Recomendado = área com pior nota TRI (com respostas); senão Matemática (igual ao padrão do site)
+    LaunchedEffect(Unit) {
+        runCatching { com.apexenem.android.data.Tri.profile() }.getOrNull()
+            ?.filter { it.value.first != null }?.minByOrNull { it.value.first!! }?.let { recommended = it.key }
+    }
+
+    fun save(pct: Int) {
+        if (saved) return
+        saved = true
         scope.launch {
-            runCatching { saveSimulado(scorePercent, subject) }
-            // TRI: so com materia definida (no "Geral" a API nao informa a area de cada questao)
+            runCatching { saveSimulado(pct, subject) }
             if (subject in com.apexenem.android.data.Tri.SUBJECTS) com.apexenem.android.data.Tri.save(
-                questions.indices.filter { answered[it] != null }.map { Triple(questions[it].id, answered[it]!! to questions[it].correct, subject) },
+                questions.indices.filter { answers[it] != null }.map { Triple(questions[it].id, answers[it]!! to questions[it].correct, subject) },
                 "simulado", com.apexenem.android.data.Tri.SIMULADO,
             )
-            com.apexenem.android.data.Gamification.awardXp(com.apexenem.android.data.Gamification.xpForSimulado(scorePercent))
+            com.apexenem.android.data.Gamification.awardXp(com.apexenem.android.data.Gamification.xpForSimulado(pct))
         }
     }
 
-    when (phase) {
-        Phase.Config, Phase.Loading -> SimuladoConfig(
-            subject = subject, count = count, loading = phase == Phase.Loading, errorMsg = errorMsg,
-            onSubject = { subject = it }, onCount = { count = it },
-            onStart = {
-                errorMsg = null; phase = Phase.Loading
-                scope.launch {
-                    try {
-                        val qs = fetchQuestions(subject, count)
-                        if (qs.isEmpty()) throw Exception("Nenhuma questão encontrada para este filtro.")
-                        questions = qs; answered.clear(); currentIdx = 0; phase = Phase.Active
-                    } catch (e: Exception) {
-                        errorMsg = e.message ?: "Não foi possível carregar questões."; phase = Phase.Config
+    fun finish() {
+        val correct = questions.indices.count { answers[it] == questions[it].correct }
+        val pct = if (questions.isEmpty()) 0 else Math.round(correct * 100f / questions.size)
+        avgTime = (((System.currentTimeMillis() - startedAt) / 1000) / questions.size.coerceAtLeast(1)).toInt()
+        score = pct; active = false; showFinish = false
+        save(pct)
+    }
+
+    LaunchedEffect(active) {
+        while (active && timeLeft > 0) { delay(1000); timeLeft-- }
+        if (active && timeLeft <= 0) finish()
+    }
+    BackHandler(enabled = active) { showCancel = true }
+
+    WebPage {
+        WebHeader("Simulados ENEM Cronometrados", "Questões reais do ENEM via enem.dev com cronômetro proporcional e gestão ativa de tempo.")
+
+        when {
+            active -> ActiveExam(
+                questions, idx, answers, subject, timeLeft,
+                onSelect = { answers[idx] = it }, onGo = { idx = it },
+                onFinish = { showFinish = true }, onCancel = { showCancel = true },
+            )
+            score != null -> ResultCard(questions, answers, subject, score!!, avgTime, saved, onSave = { save(score!!) }) {
+                score = null; questions = emptyList(); answers.clear()
+            }
+            else -> WebCard(padding = 24.dp, gap = 24.dp) {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Configurar Novo Simulado", fontSize = 18.sp, fontWeight = FontWeight.Black, color = W.title, textAlign = TextAlign.Center)
+                    Text("Escolha a área e a quantidade de questões para iniciar o cronômetro", fontSize = 12.sp, color = W.faint, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(10.dp)); HorizontalDivider(color = W.border)
+                }
+                loadErr?.let {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (ApexColors.isDarkNow) Color(0x4D450A0A) else Color(0xFFFEF2F2))
+                        .border(1.dp, if (ApexColors.isDarkNow) Color(0x66991B1B) else Color(0xFFFECACA), RoundedCornerShape(12.dp)).padding(12.dp)) {
+                        Icon(Icons.Outlined.WarningAmber, null, tint = Color(0xFFDC2626), modifier = Modifier.size(16.dp)); Spacer(Modifier.width(8.dp))
+                        Text(it, fontSize = 12.sp, color = if (ApexColors.isDarkNow) Color(0xFFF87171) else Color(0xFFDC2626))
                     }
                 }
-            },
-        )
-        Phase.Active -> SimuladoActive(
-            question = questions[currentIdx], subject = subject,
-            currentIdx = currentIdx,
-            total = questions.size,
-            answered = answered,
-            selected = answered[currentIdx],
-            onSelect = { letter -> answered[currentIdx] = letter },
-            onPrev = { if (currentIdx > 0) currentIdx-- },
-            onNext = { if (currentIdx < questions.size - 1) currentIdx++ },
-            onGoTo = { currentIdx = it },
-            onFinish = { finish() },
-        )
-        Phase.Result -> SimuladoResult(questions, answered, scorePercent, subject) { phase = Phase.Config }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    WebLabel("Área do Conhecimento")
+                    var open by remember { mutableStateOf(false) }
+                    Box {
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(W.field).border(1.dp, W.border, RoundedCornerShape(12.dp))
+                            .clickable { open = true }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(SUBJECT_LABELS[selected]!!, fontSize = 14.sp, color = W.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Icon(Icons.Outlined.KeyboardArrowDown, null, tint = W.faint, modifier = Modifier.size(16.dp))
+                        }
+                        DropdownMenu(open, { open = false }) {
+                            SUBJECT_OPTIONS.forEach { o -> DropdownMenuItem({ Text(SUBJECT_LABELS[o]!!, fontSize = 14.sp) }, { selected = o; open = false }) }
+                        }
+                    }
+                    if (selected == "Recomendado") Text(buildAnnotatedString {
+                        append("⚡ Recomendamos "); pushStyle(SpanStyle(fontWeight = FontWeight.Bold)); append(SUBJECT_LABELS[recommended]); pop()
+                        append(" com base nas suas respostas incorretas.")
+                    }, fontSize = 11.sp, color = if (ApexColors.isDarkNow) Color(0xFF60A5FA) else Color(0xFF3B82F6), modifier = Modifier.padding(top = 4.dp))
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        WebLabel("Quantidade de Questões", Modifier.weight(1f))
+                        Text("$count", fontSize = 14.sp, fontFamily = ApexMono, fontWeight = FontWeight.Bold, color = W.link,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (ApexColors.isDarkNow) Color(0x66172554) else Color(0xFFEFF6FF)).padding(horizontal = 10.dp, vertical = 2.dp))
+                    }
+                    Slider(count.toFloat(), { count = it.toInt() }, valueRange = MIN_Q.toFloat()..MAX_Q.toFloat(), steps = MAX_Q - MIN_Q - 1,
+                        colors = SliderDefaults.colors(thumbColor = Color(0xFF3B82F6), activeTrackColor = Color(0xFF3B82F6),
+                            inactiveTrackColor = if (ApexColors.isDarkNow) Color(0xFF334155) else Color(0xFFE2E8F0),
+                            activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
+                        thumb = { Box(Modifier.size(18.dp).clip(CircleShape).background(Color(0xFF3B82F6))) },
+                        track = { st -> Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(8.dp)).background(if (ApexColors.isDarkNow) Color(0xFF334155) else Color(0xFFE2E8F0))) {
+                            Box(Modifier.fillMaxWidth((st.value - st.valueRange.start) / (st.valueRange.endInclusive - st.valueRange.start)).fillMaxHeight().background(Color(0xFF3B82F6))) } })
+                    Row {
+                        Text("$MIN_Q questões", fontSize = 10.sp, fontFamily = ApexMono, color = W.faint, modifier = Modifier.weight(1f))
+                        Text("${count * SEC_PER_Q / 60} min de prova", fontSize = 10.sp, fontFamily = ApexMono, color = W.faint, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                        Text("$MAX_Q questões", fontSize = 10.sp, fontFamily = ApexMono, color = W.faint, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+                    }
+                }
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(W.field).border(1.dp, W.border, RoundedCornerShape(12.dp)).padding(16.dp)) {
+                    Icon(Icons.Outlined.Schedule, null, tint = W.blue, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Regras do Simulado ApexEnem:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = W.body)
+                        listOf("O tempo médio por questão do ENEM é de 3 minutos.", "Cronômetro proporcional ao número de questões (${count * 3} min total).",
+                            "Você pode avançar ou retroceder livremente entre as questões.", "Resultado com estatísticas detalhadas e gabarito ao final.").forEach {
+                            Row { Text("•", fontSize = 12.sp, color = Color(0xFF777587)); Spacer(Modifier.width(8.dp)); Text(it, fontSize = 12.sp, color = Color(0xFF777587), lineHeight = 17.sp) }
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (ApexColors.isDarkNow) Color(0x33451A03) else Color(0xFFFFFBEB))
+                    .border(1.dp, if (ApexColors.isDarkNow) Color(0x4D92400E) else Color(0x80FDE68A), RoundedCornerShape(12.dp)).padding(12.dp)) {
+                    Icon(Icons.Outlined.Shield, null, tint = if (ApexColors.isDarkNow) Color(0xCCFBBF24) else Color(0xFFB45309), modifier = Modifier.size(16.dp)); Spacer(Modifier.width(8.dp))
+                    Text("Sistema anti-batota ativo: sair do app durante o simulado será registrado.", fontSize = 11.sp, color = if (ApexColors.isDarkNow) Color(0xCCFBBF24) else Color(0xFFB45309), lineHeight = 16.sp)
+                }
+                Row(Modifier.fillMaxWidth().alpha(if (loading) 0.5f else 1f).clip(RoundedCornerShape(12.dp)).background(GREEN_GRAD)
+                    .clickable(enabled = !loading) {
+                        loading = true; loadErr = null
+                        val subj = if (selected == "Recomendado") recommended else selected
+                        scope.launch {
+                            try {
+                                val qs = fetchQuestions(subj, count)
+                                if (qs.isEmpty()) throw Exception("Nenhuma questão encontrada para este filtro.")
+                                questions = qs; subject = subj; answers.clear(); idx = 0; timeLeft = qs.size * SEC_PER_Q
+                                startedAt = System.currentTimeMillis(); saved = false; score = null; active = true
+                            } catch (e: Exception) { loadErr = e.message ?: "Não foi possível carregar questões do ENEM. Verifique sua conexão e tente novamente." }
+                            loading = false
+                        }
+                    }.padding(vertical = 14.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    if (loading) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                    else Icon(Icons.Outlined.PlayArrow, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (loading) "CARREGANDO QUESTÕES DO ENEM..." else "INICIAR SIMULADO", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White, letterSpacing = 0.6.sp)
+                }
+            }
+        }
+    }
+
+    if (showFinish) {
+        val blank = questions.size - answers.size
+        ConfirmDialog(Icons.Outlined.WarningAmber, Color(0xFFF59E0B), if (ApexColors.isDarkNow) Color(0x66451A03) else Color(0xFFFFFBEB), "Finalizar Simulado?",
+            if (blank > 0) "Atenção: Você ainda possui $blank questão(ões) em branco! Deseja realmente concluir o simulado?"
+            else "Excelente! Todas as questões foram respondidas. Pronto para ver seu resultado?",
+            "Voltar à Prova", "Sim, Finalizar!", Color(0xFF16A34A), { showFinish = false }) { finish() }
+    }
+    if (showCancel) ConfirmDialog(Icons.Outlined.Close, Color(0xFFEF4444), if (ApexColors.isDarkNow) Color(0x66450A0A) else Color(0xFFFEF2F2), "Abandonar Simulado?",
+        "Seu tempo e progresso serão completamente perdidos. Esta ação não pode ser desfeita.", "Continuar Prova", "Abandonar", Color(0xFFDC2626),
+        { showCancel = false }) { showCancel = false; active = false; questions = emptyList(); answers.clear() }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ActiveExam(
+    qs: List<SimQ>, idx: Int, answers: Map<Int, String>, subject: String, timeLeft: Int,
+    onSelect: (String) -> Unit, onGo: (Int) -> Unit, onFinish: () -> Unit, onCancel: () -> Unit,
+) {
+    val q = qs[idx]
+    val answered = answers.size
+    val blank = qs.size - answered
+    WebCard(padding = 24.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row {
+                Text("QUESTÃO ${idx + 1} DE ${qs.size}", fontSize = 10.sp, fontFamily = ApexMono, fontWeight = FontWeight.Bold, color = W.faint, modifier = Modifier.weight(1f))
+                Text((SUBJECT_LABELS[subject] ?: subject).uppercase(), fontSize = 10.sp, fontFamily = ApexMono, fontWeight = FontWeight.Bold, color = W.faint)
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                qs.indices.forEach { i -> NavDot(i, i == idx, answers[i] != null, 28) { onGo(i) } }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(50)).background(W.track)) {
+                    Box(Modifier.fillMaxWidth(answered / qs.size.toFloat()).fillMaxHeight().clip(RoundedCornerShape(50)).background(Color(0xFF3B82F6)))
+                }
+                Spacer(Modifier.width(8.dp))
+                Text("$answered/${qs.size}", fontSize = 10.sp, fontFamily = ApexMono, color = W.faint)
+            }
+        }
+        HorizontalDivider(color = W.border)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            q.image?.let { coil.compose.AsyncImage(it, "Questão", Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).border(1.dp, W.borderStrong, RoundedCornerShape(8.dp))) }
+            Text(q.statement, fontSize = 14.sp, color = W.title, lineHeight = 23.sp)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            q.options.forEach { (letter, text, img) ->
+                val sel = answers[idx] == letter
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .background(if (sel) (if (ApexColors.isDarkNow) Color(0xFF0F172A) else Color(0xFFEFF6FF)) else (if (ApexColors.isDarkNow) Color(0x730F172A) else Color(0xFFF8FAFC)))
+                        .border(1.dp, if (sel) Color(0xFF3B82F6) else W.border, RoundedCornerShape(12.dp)).clickable { onSelect(letter) }.padding(14.dp),
+                ) {
+                    Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(if (sel) W.blue else (if (ApexColors.isDarkNow) Color(0xCC0F172A) else Color(0xFFF1F5F9))),
+                        contentAlignment = Alignment.Center) {
+                        Text(letter, fontSize = 12.sp, fontFamily = ApexMono, fontWeight = FontWeight.Bold, color = if (sel) Color.White else (if (ApexColors.isDarkNow) Color(0xFF94A3B8) else Color(0xFF475569)))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.padding(top = 2.dp)) {
+                        img?.let { coil.compose.AsyncImage(it, "Opção $letter", Modifier.fillMaxWidth().padding(bottom = 4.dp)) }
+                        Text(text, fontSize = 12.sp, lineHeight = 19.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
+                            color = if (sel) (if (ApexColors.isDarkNow) Color(0xFF93C5FD) else Color(0xFF1E3A8A)) else (if (ApexColors.isDarkNow) Color(0xFFCBD5E1) else Color(0xFF334155)))
+                    }
+                }
+            }
+        }
+        HorizontalDivider(color = W.border)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.alpha(if (idx == 0) 0.3f else 1f).clip(RoundedCornerShape(12.dp)).border(1.dp, W.border, RoundedCornerShape(12.dp))
+                .clickable(enabled = idx > 0) { onGo(idx - 1) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, tint = Color(0xFF64748B), modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
+                Text("Anterior", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF64748B))
+            }
+            Spacer(Modifier.weight(1f))
+            if (blank > 0) { Text("$blank em branco", fontSize = 10.sp, fontFamily = ApexMono, color = if (ApexColors.isDarkNow) Color(0xFFFBBF24) else Color(0xFFF59E0B)); Spacer(Modifier.width(8.dp)) }
+            if (idx < qs.size - 1) Row(Modifier.clip(RoundedCornerShape(12.dp)).background(if (ApexColors.isDarkNow) Color(0xFF0F172A) else Color(0xFFEFF6FF))
+                .clickable { onGo(idx + 1) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Próxima", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = W.link); Spacer(Modifier.width(6.dp))
+                Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, tint = W.link, modifier = Modifier.size(16.dp))
+            } else Row(Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFFDC2626)).clickable(onClick = onFinish).padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Flag, null, tint = Color.White, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
+                Text("Finalizar Simulado", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            }
+        }
+    }
+
+    // Cronômetro
+    WebCard(padding = 24.dp, gap = 16.dp) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Schedule, null, tint = W.blue, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(8.dp))
+                Text("CRONÔMETRO", fontSize = 10.sp, fontFamily = ApexMono, fontWeight = FontWeight.ExtraBold, color = W.faint, letterSpacing = 0.6.sp)
+            }
+            Text("%02d:%02d".format(timeLeft / 60, timeLeft % 60), fontSize = 36.sp, fontFamily = ApexMono, fontWeight = FontWeight.ExtraBold,
+                color = when { timeLeft < 120 -> if (ApexColors.isDarkNow) Color(0xFFF87171) else Color(0xFFDC2626); timeLeft < 300 -> if (ApexColors.isDarkNow) Color(0xFFFBBF24) else Color(0xFFD97706); else -> if (ApexColors.isDarkNow) Color(0xFFF3EFFC) else Color(0xFF1B1B24) })
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Gerencie sua velocidade para concluir todas as ${qs.size} questões!", fontSize = 12.sp, color = W.faint, textAlign = TextAlign.Center, lineHeight = 19.sp)
+                Text("${timeLeft / 60}min restantes · $answered/${qs.size} respondidas", fontSize = 10.sp, fontFamily = ApexMono, color = W.faint)
+            }
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(GREEN_GRAD).clickable(onClick = onFinish).padding(vertical = 10.dp),
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Check, null, tint = Color.White, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
+                Text("Entregar Prova", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            }
+            Text("Cancelar Teste", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF64748B), textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(W.field).border(1.dp, W.border, RoundedCornerShape(12.dp))
+                    .clickable(onClick = onCancel).padding(vertical = 10.dp))
+        }
+    }
+    WebCard(padding = 16.dp, gap = 12.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.TrackChanges, null, tint = W.faint, modifier = Modifier.size(14.dp)); Spacer(Modifier.width(8.dp))
+            Text("NAVEGAÇÃO RÁPIDA", fontSize = 10.sp, fontFamily = ApexMono, fontWeight = FontWeight.Bold, color = W.faint)
+        }
+        qs.indices.chunked(5).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                row.forEach { i ->
+                    val cur = i == idx; val ans = answers[i] != null
+                    Box(Modifier.weight(1f).height(32.dp).clip(RoundedCornerShape(6.dp)).background(dotBg(cur, ans)).clickable { onGo(i) }, contentAlignment = Alignment.Center) {
+                        Text("${i + 1}", fontSize = 10.sp, fontFamily = ApexMono, fontWeight = FontWeight.Bold, color = dotFg(cur, ans))
+                    }
+                }
+                repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+private fun dotBg(cur: Boolean, ans: Boolean) = when {
+    cur -> Color(0xFF2563EB); ans -> if (ApexColors.isDarkNow) Color(0x66172554) else Color(0xFFDBEAFE); else -> if (ApexColors.isDarkNow) Color(0xFF0F172A) else Color(0xFFF1F5F9)
+}
+private fun dotFg(cur: Boolean, ans: Boolean) = when {
+    cur -> Color.White; ans -> if (ApexColors.isDarkNow) Color(0xFF60A5FA) else Color(0xFF1D4ED8); else -> if (ApexColors.isDarkNow) Color(0xFF475569) else Color(0xFF94A3B8)
+}
+
+@Composable
+private fun NavDot(i: Int, cur: Boolean, ans: Boolean, size: Int, onClick: () -> Unit) {
+    Box(Modifier.size(size.dp).clip(RoundedCornerShape(8.dp)).background(dotBg(cur, ans)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Text("${i + 1}", fontSize = 12.sp, fontFamily = ApexMono, fontWeight = FontWeight.Bold, color = dotFg(cur, ans))
+    }
+}
+
+@Composable
+private fun ResultCard(qs: List<SimQ>, answers: Map<Int, String>, subject: String, pct: Int, avg: Int, saved: Boolean, onSave: () -> Unit, onRestart: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var showGab by remember { mutableStateOf(false) }
+    var expl by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var loadingExpl by remember { mutableStateOf(false) }
+    WebCard(padding = 24.dp, gap = 32.dp) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(Modifier.clip(CircleShape).background(if (ApexColors.isDarkNow) Color(0x73172554) else Color(0xFFEFF6FF)).padding(16.dp)) {
+                Icon(Icons.Outlined.WorkspacePremium, null, tint = if (ApexColors.isDarkNow) Color(0xFF34D399) else W.blue, modifier = Modifier.size(40.dp))
+            }
+            Text("Simulado Concluído!", fontSize = 24.sp, fontWeight = FontWeight.Black, color = W.title)
+            Text(buildAnnotatedString {
+                append("Exame em "); pushStyle(SpanStyle(fontWeight = FontWeight.Bold)); append(SUBJECT_LABELS[subject] ?: subject); pop()
+                append(" com ${qs.size} questões reais do ENEM.")
+            }, fontSize = 12.sp, color = W.faint, textAlign = TextAlign.Center, lineHeight = 19.sp)
+            Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                StatBox("$pct%", "TAXA DE ACERTO", when { pct >= 70 -> if (ApexColors.isDarkNow) Color(0xFF4ADE80) else Color(0xFF16A34A); pct >= 50 -> if (ApexColors.isDarkNow) Color(0xFFFBBF24) else Color(0xFFD97706); else -> if (ApexColors.isDarkNow) Color(0xFFF87171) else Color(0xFFDC2626) }, false)
+                StatBox("${avg}s", "TEMPO MÉDIO/QUESTÃO", if (ApexColors.isDarkNow) Color(0xFFD1D5DB) else Color(0xFF334155), true)
+            }
+            HorizontalDivider(color = W.border)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Gabarito e Resolução", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = W.title, modifier = Modifier.weight(1f))
+                WebOutlineButton(if (showGab) "Esconder Gabarito" else "Ver Gabarito Detalhado", color = W.link) {
+                    showGab = !showGab
+                    if (showGab && expl.isEmpty() && !loadingExpl) { loadingExpl = true; scope.launch { expl = runCatching { fetchExplanations(qs) }.getOrDefault(emptyMap()); loadingExpl = false } }
+                }
+            }
+            if (showGab) qs.forEachIndexed { i, q ->
+                val ok = answers[i] == q.correct
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (ApexColors.isDarkNow) Color(0x0DF8FAFC) else Color(0x80F8FAFC))
+                    .border(1.dp, if (ok) (if (ApexColors.isDarkNow) Color(0x4D052E16) else Color(0xFFBBF7D0)) else (if (ApexColors.isDarkNow) Color(0x4D450A0A) else Color(0xFFFEE2E2)), RoundedCornerShape(12.dp))
+                    .padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        WebBadge("QUESTÃO ${i + 1}", W.blue, if (ApexColors.isDarkNow) Color(0x66172554) else Color(0xFFEFF6FF))
+                        Spacer(Modifier.weight(1f))
+                        Text(if (ok) "Acertou ✓" else "Sua: ${answers[i] ?: "—"} | Correto: ${q.correct}", fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            color = if (ok) Color(0xFF16A34A) else Color(0xFFEF4444))
+                    }
+                    q.image?.let { coil.compose.AsyncImage(it, "Questão", Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))) }
+                    Text(q.statement, fontSize = 12.sp, fontStyle = FontStyle.Italic, color = if (ApexColors.isDarkNow) Color(0xFFE2E8F0) else Color(0xFF1E293B), lineHeight = 19.sp)
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (ApexColors.isDarkNow) Color(0xFF0F172A) else Color.White)
+                        .border(1.dp, W.border, RoundedCornerShape(8.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.MenuBook, null, tint = W.blue, modifier = Modifier.size(14.dp)); Spacer(Modifier.width(6.dp))
+                            Text("Resposta Correta: ${q.correct}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = W.body)
+                        }
+                        Text(expl[q.id] ?: if (loadingExpl) "Gerando explicação com IA..." else "Explicação não disponível.", fontSize = 11.sp, lineHeight = 17.sp,
+                            color = if (expl[q.id] != null) W.body else W.faint, fontStyle = if (expl[q.id] != null) FontStyle.Normal else FontStyle.Italic)
+                    }
+                }
+            }
+        }
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.clip(RoundedCornerShape(12.dp))
+                .background(if (saved) (if (ApexColors.isDarkNow) Color(0x33052E16) else Color(0xFFF0FDF4)) else W.blue)
+                .then(if (saved) Modifier.border(1.dp, if (ApexColors.isDarkNow) Color(0x66166534) else Color(0xFFBBF7D0), RoundedCornerShape(12.dp)) else Modifier)
+                .clickable(enabled = !saved, onClick = onSave).padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                val c = if (saved) (if (ApexColors.isDarkNow) Color(0xFF4ADE80) else Color(0xFF16A34A)) else Color.White
+                Icon(if (saved) Icons.Outlined.Check else Icons.Outlined.Save, null, tint = c, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
+                Text(if (saved) "Resultado Salvo ✓" else "Salvar Resultado", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = c)
+            }
+            Row(Modifier.clip(RoundedCornerShape(12.dp)).border(1.dp, W.border, RoundedCornerShape(12.dp)).clickable(onClick = onRestart)
+                .padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.RestartAlt, null, tint = Color(0xFF64748B), modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
+                Text("Fazer Outro Simulado", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF64748B))
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatBox(value: String, label: String, color: Color, mono: Boolean) {
+    Column(Modifier.widthIn(min = 170.dp).clip(RoundedCornerShape(24.dp)).background(W.field).border(1.dp, W.border, RoundedCornerShape(24.dp)).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, fontSize = if (mono) 30.sp else 36.sp, fontWeight = FontWeight.Black, fontFamily = if (mono) ApexMono else null, color = color)
+        Text(label, fontSize = 12.sp, fontFamily = ApexMono, color = W.faint, letterSpacing = 0.6.sp, modifier = Modifier.padding(top = if (mono) 10.dp else 4.dp))
+    }
+}
+
+@Composable
+private fun ConfirmDialog(icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, iconBg: Color, title: String, text: String,
+                          cancel: String, confirm: String, confirmColor: Color, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(W.card).border(1.dp, W.border, RoundedCornerShape(24.dp)).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Box(Modifier.clip(RoundedCornerShape(16.dp)).background(iconBg).padding(14.dp)) { Icon(icon, null, tint = tint, modifier = Modifier.size(28.dp)) }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(title, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = if (ApexColors.isDarkNow) Color.White else Color(0xFF0F172A))
+                Text(text, fontSize = 12.sp, color = W.muted, textAlign = TextAlign.Center, lineHeight = 19.sp)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(cancel, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = W.muted, textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).border(1.dp, W.border, RoundedCornerShape(12.dp)).clickable(onClick = onDismiss).padding(vertical = 10.dp))
+                Text(confirm, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(confirmColor).clickable(onClick = onConfirm).padding(vertical = 10.dp))
+            }
+        }
     }
 }
 
@@ -113,13 +459,27 @@ private suspend fun fetchQuestions(subject: String, count: Int): List<SimQ> {
     r.str("error")?.let { if (r.arr("questions").isEmpty()) throw Exception(it) }
     return r.arr("questions").map { q ->
         SimQ(
-            id = q.str("id") ?: "",
-            statement = q.str("statement") ?: "",
-            image = q.str("image"),
+            id = q.str("id") ?: "", statement = q.str("statement") ?: "", image = q.str("image"),
             options = q.arr("options").map { o -> Triple(o.str("letter") ?: "?", o.str("text") ?: "", o.str("image")) },
             correct = q.str("correctAnswer") ?: "",
         )
     }
+}
+
+/** POST /api/simulado-explanation (igual ao gabarito do site). */
+private suspend fun fetchExplanations(qs: List<SimQ>): Map<String, String> {
+    val body = buildJsonObject {
+        put("questions", JsonArray(qs.map { q ->
+            buildJsonObject {
+                put("id", q.id); put("statement", q.statement); put("correctAnswer", q.correct)
+                put("options", JsonArray(q.options.map { (l, t, _) -> buildJsonObject { put("letter", l); put("text", t) } }))
+            }
+        }))
+    }
+    val r = Backend.resolveAiTask(Backend.apiPost("/api/simulado-explanation", body), maxAttempts = 60)
+    val obj = if (r is JsonPrimitive) Backend.json.parseToJsonElement(r.content) else r
+    val ex = (obj as? JsonObject)?.get("explanations") as? JsonObject ?: return emptyMap()
+    return ex.mapValues { (it.value as? JsonPrimitive)?.content ?: "" }
 }
 
 /** Igual App.tsx handleSaveSimulado: simulado_history + activity_logs. */
@@ -135,341 +495,3 @@ private suspend fun saveSimulado(scorePercent: Int, subject: String) {
         put("timeAgo", "Agora mesmo"); put("date", java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date()))
     }, upsertOn = "id")
 }
-
-@Composable
-private fun SimuladoResult(questions: List<SimQ>, answered: Map<Int, String>, score: Int, subject: String, onRestart: () -> Unit) {
-    val color = when { score >= 70 -> Emerald600; score >= 40 -> Amber500; else -> Red600 }
-    Column(
-        Modifier.fillMaxSize().background(ApexColors.Slate50).verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = ApexColors.Card),
-            border = androidx.compose.foundation.BorderStroke(1.dp, ApexColors.Slate200), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("RESULTADO · ${subject.uppercase()}", fontSize = 10.sp, fontFamily = com.apexenem.android.ui.theme.ApexMono, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate500)
-                Text("$score%", fontSize = 52.sp, fontWeight = FontWeight.Black, color = color)
-                val ok = questions.indices.count { answered[it] == questions[it].correct }
-                Text("$ok de ${questions.size} acertos", fontSize = 12.sp, color = ApexColors.Slate500)
-            }
-        }
-        questions.forEachIndexed { i, q ->
-            val mine = answered[i]
-            val right = mine == q.correct
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(ApexColors.Card)
-                    .border(1.dp, if (right) Emerald500 else Red500.copy(alpha = 0.5f), RoundedCornerShape(12.dp)).padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("${i + 1}", fontWeight = FontWeight.Black, color = ApexColors.Slate600, fontFamily = com.apexenem.android.ui.theme.ApexMono)
-                Text(q.statement.lineSequence().firstOrNull().orEmpty(), fontSize = 11.sp, color = ApexColors.Slate800, maxLines = 2, modifier = Modifier.weight(1f))
-                Text("${mine ?: "—"} / ${q.correct}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (right) Emerald600 else Red600, fontFamily = com.apexenem.android.ui.theme.ApexMono)
-            }
-        }
-        Button(onClick = onRestart, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = ApexColors.Blue600)) {
-            Text("NOVO SIMULADO", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-        }
-        Spacer(Modifier.height(16.dp))
-    }
-}
-
-@Composable
-private fun SimuladoConfig(
-    subject: String, count: Int, loading: Boolean, errorMsg: String?,
-    onSubject: (String) -> Unit, onCount: (Int) -> Unit, onStart: () -> Unit,
-) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(ApexColors.Slate50)
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Column {
-            Text("Novo Simulado", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate800)
-            Text("Monte sua prova e comece o cronômetro", fontSize = 11.sp, color = ApexColors.Slate500)
-        }
-
-        Card(
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = ApexColors.Card),
-            border = androidx.compose.foundation.BorderStroke(1.dp, ApexColors.Slate200),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("ÁREA DE CONHECIMENTO", fontSize = 10.sp, fontFamily = com.apexenem.android.ui.theme.ApexMono, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate500)
-                val areas = listOf(
-                    Triple("Geral", "EN", ApexColors.Slate600),
-                    Triple("Recomendado", "IA", Color(0xFF6366F1)),
-                    Triple("Matemática", "MT", ApexColors.Blue600),
-                    Triple("Humanas", "CH", Color(0xFFA855F7)),
-                    Triple("Natureza", "CN", Emerald500),
-                    Triple("Linguagens", "LC", Amber500),
-                )
-                areas.chunked(2).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        row.forEach { (name, code, color) ->
-                            val sel = subject == name || (name == "Recomendado" && subject == "Geral" && false)
-                            Column(
-                                Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (sel) color.copy(alpha = 0.08f) else ApexColors.Slate50)
-                                    .border(if (sel) 2.dp else 1.dp, if (sel) color else ApexColors.Slate200, RoundedCornerShape(12.dp))
-                                    .clickable { onSubject(if (name == "Recomendado") "Geral" else name) }
-                                    .padding(14.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Box(
-                                    Modifier
-                                        .size(36.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(color.copy(alpha = 0.15f)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(code, color = color, fontWeight = FontWeight.Black, fontSize = 13.sp)
-                                }
-                                Spacer(Modifier.height(6.dp))
-                                Text(name, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ApexColors.Slate800)
-                            }
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(4.dp))
-                Text("NÚMERO DE QUESTÕES", fontSize = 10.sp, fontFamily = com.apexenem.android.ui.theme.ApexMono, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate500)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(5, 10, 15, 20, 45).forEach { n ->
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (n == count) ApexColors.Blue600 else ApexColors.Slate50)
-                                .border(1.dp, if (n == count) ApexColors.Blue600 else ApexColors.Slate200, RoundedCornerShape(10.dp))
-                                .clickable { onCount(n) }
-                                .padding(vertical = 10.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(n.toString(), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (n == count) Color.White else ApexColors.Slate600)
-                        }
-                    }
-                }
-
-                errorMsg?.let { Text(it, color = Red600, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
-                Text("Questões oficiais do ENEM (2020–2023) · 3 min por questão", fontSize = 10.sp, color = ApexColors.Slate400)
-                // Aviso antibatota (amber)
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFFFEF3C7))
-                        .border(1.dp, Color(0xFFFCD34D), RoundedCornerShape(10.dp))
-                        .padding(10.dp),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(Icons.Outlined.Shield, null, tint = Color(0xFFB45309), modifier = Modifier.size(16.dp))
-                    Text(
-                        "Sistema anti-batota ativo: trocar de aba ou copiar/colar durante o simulado será registrado.",
-                        fontSize = 10.sp, color = Color(0xFFB45309), lineHeight = 14.sp,
-                    )
-                }
-
-                // Botão iniciar (gradient green)
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF21C55D), Color(0xFF04A753))))
-                        .clickable(enabled = !loading) { onStart() }
-                        .padding(vertical = 14.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (loading) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
-                        else Icon(Icons.Outlined.PlayArrow, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        Text(if (loading) "CARREGANDO QUESTÕES DO ENEM…" else "INICIAR SIMULADO", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-    }
-}
-
-@Composable
-private fun SimuladoActive(
-    question: SimQ, subject: String,
-    currentIdx: Int, total: Int,
-    answered: Map<Int, String>, selected: String?,
-    onSelect: (String) -> Unit, onPrev: () -> Unit, onNext: () -> Unit, onGoTo: (Int) -> Unit, onFinish: () -> Unit,
-) {
-    val timeLeft = remember { mutableStateOf(total * 3 * 60) }
-    LaunchedEffect(Unit) {
-        while (timeLeft.value > 0) {
-            kotlinx.coroutines.delay(1000)
-            timeLeft.value -= 1
-        }
-        onFinish() // tempo esgotado: finaliza como no web
-    }
-    val m = timeLeft.value / 60
-    val s = timeLeft.value % 60
-    val timerColor = when {
-        timeLeft.value < 120 -> Red500
-        timeLeft.value < 300 -> Amber500
-        else -> ApexColors.Slate800
-    }
-    val answeredCount = answered.size
-
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(ApexColors.Slate50)
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        // Timer card
-        Card(
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = ApexColors.Card),
-            border = androidx.compose.foundation.BorderStroke(1.dp, ApexColors.Slate200),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Outlined.Timer, null, tint = ApexColors.Blue600, modifier = Modifier.size(16.dp))
-                    Text("CRONÔMETRO", fontSize = 10.sp, fontFamily = com.apexenem.android.ui.theme.ApexMono, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate500)
-                }
-                Text(
-                    "%02d:%02d".format(m, s),
-                    fontSize = 44.sp, fontFamily = com.apexenem.android.ui.theme.ApexMono, fontWeight = FontWeight.ExtraBold, color = timerColor,
-                )
-                Text("${m}min restantes · $answeredCount/$total respondidas", fontSize = 10.sp, color = ApexColors.Slate400, fontFamily = com.apexenem.android.ui.theme.ApexMono)
-            }
-        }
-
-        // Question card
-        Card(
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = ApexColors.Card),
-            border = androidx.compose.foundation.BorderStroke(1.dp, ApexColors.Slate200),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("QUESTÃO ${currentIdx + 1} DE $total", fontSize = 10.sp, fontFamily = com.apexenem.android.ui.theme.ApexMono, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate400)
-                    Text(subject.uppercase(), fontSize = 10.sp, fontFamily = com.apexenem.android.ui.theme.ApexMono, fontWeight = FontWeight.ExtraBold, color = ApexColors.Slate400)
-                }
-                // Nav dots
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    (0 until total).forEach { i ->
-                        val isCurrent = i == currentIdx
-                        val isAnswered = answered.containsKey(i)
-                        val bg = when {
-                            isCurrent -> ApexColors.Blue600
-                            isAnswered -> ApexColors.Blue600.copy(alpha = 0.15f)
-                            else -> ApexColors.Slate100
-                        }
-                        val fg = when {
-                            isCurrent -> Color.White
-                            isAnswered -> ApexColors.Blue600
-                            else -> ApexColors.Slate400
-                        }
-                        Box(
-                            Modifier
-                                .size(28.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(bg)
-                                .clickable { onGoTo(i) },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text((i + 1).toString(), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = fg, fontFamily = com.apexenem.android.ui.theme.ApexMono)
-                        }
-                    }
-                }
-                // Progress
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.weight(1f).height(5.dp).clip(RoundedCornerShape(3.dp)).background(ApexColors.Slate100)) {
-                        Box(Modifier.fillMaxWidth(answeredCount.toFloat() / total).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(ApexColors.Blue600))
-                    }
-                    Text("$answeredCount/$total", fontSize = 10.sp, color = ApexColors.Slate400, fontFamily = com.apexenem.android.ui.theme.ApexMono)
-                }
-                Divider(color = ApexColors.Slate200)
-                // Enunciado
-                Text(question.statement, fontSize = 13.sp, color = ApexColors.Slate800, lineHeight = 19.sp)
-                question.image?.let {
-                    coil.compose.AsyncImage(model = it, contentDescription = null, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)))
-                }
-
-                question.options.forEach { (letter, text, optImage) ->
-                    val isSel = selected == letter
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isSel) ApexColors.Blue600.copy(alpha = 0.08f) else ApexColors.Slate50)
-                            .border(1.dp, if (isSel) ApexColors.Blue600 else ApexColors.Slate200, RoundedCornerShape(12.dp))
-                            .clickable { onSelect(letter) }
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(
-                            Modifier
-                                .size(26.dp)
-                                .clip(RoundedCornerShape(7.dp))
-                                .background(if (isSel) ApexColors.Blue600 else ApexColors.Slate100),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(letter, fontSize = 12.sp, fontWeight = FontWeight.Black, color = if (isSel) Color.White else ApexColors.Slate600, fontFamily = com.apexenem.android.ui.theme.ApexMono)
-                        }
-                        Column(Modifier.weight(1f)) {
-                            if (text.isNotBlank()) Text(text, fontSize = 12.sp, color = ApexColors.Slate800, lineHeight = 17.sp)
-                            optImage?.let { coil.compose.AsyncImage(model = it, contentDescription = null, modifier = Modifier.fillMaxWidth()) }
-                        }
-                    }
-                }
-
-                // Nav footer
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(
-                        onClick = onPrev,
-                        enabled = currentIdx > 0,
-                        shape = RoundedCornerShape(10.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, ApexColors.Slate200),
-                    ) {
-                        Icon(Icons.Outlined.ArrowBack, null, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Anterior", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                    if (currentIdx < total - 1) {
-                        Button(
-                            onClick = onNext,
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = ApexColors.Blue600.copy(alpha = 0.10f), contentColor = ApexColors.Blue600),
-                        ) {
-                            Text("Próxima", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.width(4.dp))
-                            Icon(Icons.Outlined.ArrowForward, null, modifier = Modifier.size(14.dp))
-                        }
-                    } else {
-                        Button(
-                            onClick = onFinish,
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Red600, contentColor = Color.White),
-                        ) {
-                            Icon(Icons.Outlined.Flag, null, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Finalizar", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(16.dp))
-    }
-}
-
