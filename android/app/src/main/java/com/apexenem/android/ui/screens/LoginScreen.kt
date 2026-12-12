@@ -134,7 +134,7 @@ fun LoginScreen(onEnter: () -> Unit) {
             when (val r = SavedPasswords.pick(act)) {
                 is SavedPasswords.Result.Found -> { isLogin = true; email = r.email; senha = r.password; pickedPassword = r.password; submit() }
                 SavedPasswords.Result.Cancelled -> Unit
-                SavedPasswords.Result.None -> if (!auto) errorMsg = "Nenhuma senha do ApexEnem salva na conta Google deste celular."
+                SavedPasswords.Result.None -> if (!auto) errorMsg = "O Google ainda não liberou senhas para o app. Entre digitando a senha e aceite salvar: na próxima vez ela aparece aqui."
                 SavedPasswords.Result.Unavailable -> if (!auto) errorMsg = "Não foi possível abrir as senhas salvas."
             }
         }
