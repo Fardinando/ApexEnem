@@ -7,7 +7,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,8 +40,10 @@ fun ShimmerBox(
         label = "shimmer-offset",
     )
 
-    val base = ApexColors.Slate200
-    val highlight = Color.White.copy(alpha = 0.75f)
+    // Mesmas cores do .skeleton do site, no claro e no escuro
+    val dark = ApexColors.isDarkNow
+    val base = if (dark) Color(0xFF1E293B) else ApexColors.Slate200
+    val highlight = if (dark) Color(0xFF334155) else Color.White.copy(alpha = 0.75f)
 
     Box(
         modifier
@@ -55,4 +57,27 @@ fun ShimmerBox(
                 ),
             ),
     )
+}
+
+/** Tela genérica carregando (ViewSkeleton.tsx): título, subtítulo e cartões. */
+@Composable
+fun ViewSkeleton(modifier: Modifier = Modifier, cards: Int = 2) {
+    androidx.compose.foundation.layout.Column(modifier.padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)) {
+        androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+            ShimmerBox(Modifier.fillMaxWidth(0.6f).height(32.dp))
+            ShimmerBox(Modifier.fillMaxWidth(0.9f).height(16.dp))
+        }
+        repeat(cards) { ShimmerBox(Modifier.fillMaxWidth().height(128.dp), 16.dp) }
+        ShimmerBox(Modifier.fillMaxWidth().height(224.dp), 16.dp)
+    }
+}
+
+/** Questão chegando: enunciado e cinco alternativas. */
+@Composable
+fun QuestionSkeleton() {
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth(), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+        ShimmerBox(Modifier.fillMaxWidth(0.35f).height(14.dp))
+        ShimmerBox(Modifier.fillMaxWidth().height(14.dp)); ShimmerBox(Modifier.fillMaxWidth(0.85f).height(14.dp))
+        repeat(5) { ShimmerBox(Modifier.fillMaxWidth().height(48.dp)) }
+    }
 }

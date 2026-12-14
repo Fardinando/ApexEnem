@@ -82,9 +82,9 @@ fun PerguntasScreen() {
             Text(if (loading) "CONJURANDO QUESTÕES SOB MEDIDA..." else "GERAR QUESTÕES MÁGICAS COM IA", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White, letterSpacing = 0.6.sp)
         }
         when {
-            loading && questions.isEmpty() -> Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                CircularProgressIndicator(color = W.blue)
+            loading && questions.isEmpty() -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("A IA está preparando suas questões...", fontSize = 13.sp, color = W.muted)
+                WebCard(padding = 20.dp) { com.apexenem.android.ui.components.QuestionSkeleton() }
             }
             err != null -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(if (d) Color(0x33450A0A) else Color(0xCCFEF2F2))
                 .border(2.dp, if (d) Color(0xFF991B1B) else Color(0xFFFCA5A5), RoundedCornerShape(24.dp)).padding(horizontal = 24.dp, vertical = 40.dp),

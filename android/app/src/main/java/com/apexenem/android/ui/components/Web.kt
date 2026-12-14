@@ -270,7 +270,7 @@ fun WebImage(url: String) {
         model = url, contentDescription = "Imagem da questão",
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color.White).border(1.dp, W.borderStrong, RoundedCornerShape(8.dp)),
         contentScale = androidx.compose.ui.layout.ContentScale.FillWidth,
-        loading = { Box(Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) { androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) } },
+        loading = { ShimmerBox(Modifier.fillMaxWidth().height(140.dp), 8.dp) },
     )
 }
 

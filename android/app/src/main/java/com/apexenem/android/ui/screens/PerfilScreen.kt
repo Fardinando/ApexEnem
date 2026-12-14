@@ -64,6 +64,7 @@ fun PerfilScreen(userName: String = "Estudante", userEmail: String = "", onLogou
         } }
     }
     val dk = ApexColors.isDarkNow
+    if (d == null) { com.apexenem.android.ui.components.ViewSkeleton(Modifier.fillMaxSize(), cards = 3); return }
     val data = d ?: DashData(null, null, 1, 0, 0, emptyList(), emptyList(), emptyList())
     val (level, next, progress) = levelFromXp(data.xp)
     val essays = data.essays; val sims = data.simulados

@@ -83,9 +83,9 @@ fun DashboardScreen(userName: String = "Estudante", onNavigate: (String) -> Unit
     }
     val data = d
     if (data == null) {
-        Box(Modifier.fillMaxSize().background(ApexColors.Slate50), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().background(ApexColors.Slate50), contentAlignment = if (err != null) Alignment.Center else Alignment.TopStart) {
             if (err != null) Text(err!!, color = Red500, fontSize = 12.sp, modifier = Modifier.padding(24.dp))
-            else CircularProgressIndicator(color = ApexColors.Blue600)
+            else com.apexenem.android.ui.components.ViewSkeleton(Modifier.fillMaxSize(), cards = 3)
         }
         return
     }

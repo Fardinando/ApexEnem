@@ -73,7 +73,8 @@ fun RedacaoScreen() {
     var pickHistory by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { if (it != null) photo = it }
 
-    LaunchedEffect(Unit) { runCatching { history = loadCorrections() }; if (activeId == null) activeId = history.firstOrNull()?.id }
+    var historyLoaded by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { runCatching { history = loadCorrections() }; historyLoaded = true; if (activeId == null) activeId = history.firstOrNull()?.id }
     LaunchedEffect(loading) { step = 0; while (loading) { delay(2600); step = (step + 1) % LOADING_STEPS.size } }
     val active = history.firstOrNull { it.id == activeId }
 
@@ -188,6 +189,11 @@ fun RedacaoScreen() {
                     Text(error!!, fontSize = 12.sp, color = W.body, textAlign = TextAlign.Center, lineHeight = 19.sp)
                     WebOutlineButton("Fechar") { error = null }
                 }
+            }
+            active == null && !historyLoaded -> WebCard(padding = 24.dp, gap = 14.dp) {
+                com.apexenem.android.ui.components.ShimmerBox(Modifier.fillMaxWidth(0.5f).height(22.dp))
+                com.apexenem.android.ui.components.ShimmerBox(Modifier.size(112.dp), 56.dp)
+                repeat(5) { com.apexenem.android.ui.components.ShimmerBox(Modifier.fillMaxWidth().height(56.dp)) }
             }
             active == null -> WebEmptyState(Icons.Outlined.HelpOutline, "Aguardando Redação",
                 "Insira o seu título, digite ou envie uma foto do texto manuscrito no painel esquerdo para que a inteligência artificial faça a análise gramatical.")

@@ -76,6 +76,23 @@ fun SimuladoScreen() {
     var saved by remember { mutableStateOf(false) }
     var showFinish by remember { mutableStateOf(false) }
     var showCancel by remember { mutableStateOf(false) }
+    // Anti-batota (mesma regra do SimuladosView.tsx): 3 alertas encerram a prova
+    var warnings by remember { mutableIntStateOf(0) }
+    val reasons = remember { mutableStateListOf<String>() }
+    var showWarning by remember { mutableStateOf(false) }
+    var showBlocked by remember { mutableStateOf(false) }
+    var warnTick by remember { mutableIntStateOf(0) }
+    fun warn(reason: String) {
+        if (!active || showBlocked) return
+        warnings++
+        if (reason !in reasons) reasons.add(reason)
+        showWarning = true; warnTick++
+        if (warnings >= BLOCK_THRESHOLD) showBlocked = true
+    }
+    LaunchedEffect(warnTick) { if (showWarning) { delay(8000); showWarning = false } }
+    AntiCheat(active && !showBlocked, onLeave = { warn("Saiu do app durante a prova") },
+        onReturn = { secs -> if (reasons.isNotEmpty() && secs > 0) { val r = "Voltou após ${secs}s fora da prova"; reasons.remove(r); reasons.add(r) } },
+        onFocusLost = { warn("Abriu outra janela por cima da prova (notificações, janela flutuante ou tela dividida)") })
 
     // Recomendado = área com pior nota TRI (com respostas); senão Matemática (igual ao padrão do site)
     LaunchedEffect(Unit) {
@@ -114,11 +131,13 @@ fun SimuladoScreen() {
         WebHeader("Simulados ENEM Cronometrados", "Questões reais do ENEM via enem.dev com cronômetro proporcional e gestão ativa de tempo.")
 
         when {
-            active -> ActiveExam(
+            active -> {
+                if (showWarning) CheatBanner(reasons.lastOrNull(), warnings)
+                ActiveExam(
                 questions, idx, answers, subject, timeLeft,
                 onSelect = { answers[idx] = it }, onGo = { idx = it },
                 onFinish = { showFinish = true }, onCancel = { showCancel = true },
-            )
+            ) }
             score != null -> ResultCard(questions, answers, subject, score!!, avgTime, saved, onSave = { save(score!!) }) {
                 score = null; questions = emptyList(); answers.clear()
             }
@@ -197,6 +216,7 @@ fun SimuladoScreen() {
                                 if (qs.isEmpty()) throw Exception("Nenhuma questão encontrada para este filtro.")
                                 questions = qs; subject = subj; answers.clear(); idx = 0; timeLeft = qs.size * SEC_PER_Q
                                 startedAt = System.currentTimeMillis(); saved = false; score = null; active = true
+                                warnings = 0; reasons.clear(); showWarning = false; showBlocked = false
                             } catch (e: Exception) { loadErr = e.message ?: "Não foi possível carregar questões do ENEM. Verifique sua conexão e tente novamente." }
                             loading = false
                         }
@@ -216,6 +236,9 @@ fun SimuladoScreen() {
             if (blank > 0) "Atenção: Você ainda possui $blank questão(ões) em branco! Deseja realmente concluir o simulado?"
             else "Excelente! Todas as questões foram respondidas. Pronto para ver seu resultado?",
             "Voltar à Prova", "Sim, Finalizar!", Color(0xFF16A34A), { showFinish = false }) { finish() }
+    }
+    if (showBlocked) BlockedDialog(warnings, reasons) {
+        showBlocked = false; active = false; questions = emptyList(); answers.clear(); reasons.clear(); warnings = 0
     }
     if (showCancel) ConfirmDialog(Icons.Outlined.Close, Color(0xFFEF4444), if (ApexColors.isDarkNow) Color(0x66450A0A) else Color(0xFFFEF2F2), "Abandonar Simulado?",
         "Seu tempo e progresso serão completamente perdidos. Esta ação não pode ser desfeita.", "Continuar Prova", "Abandonar", Color(0xFFDC2626),
@@ -491,4 +514,103 @@ private suspend fun saveSimulado(scorePercent: Int, subject: String) {
         put("title", "Simulado Finalizado"); put("description", "Matéria: $subject. Acerto: $scorePercent%.")
         put("timeAgo", "Agora mesmo"); put("date", java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date()))
     }, upsertOn = "id")
+}
+
+private const val BLOCK_THRESHOLD = 3
+
+/**
+ * Detecta saída da prova: app em segundo plano (Home, trocar de app, bloquear tela) e perda de foco
+ * (abrir a barra de notificações, janela flutuante, tela dividida). Durante a prova também bloqueia
+ * print e gravação de tela, o equivalente do app ao bloqueio de copiar do site.
+ */
+@Composable
+private fun AntiCheat(enabled: Boolean, onLeave: () -> Unit, onReturn: (Int) -> Unit, onFocusLost: () -> Unit) {
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    val view = androidx.compose.ui.platform.LocalView.current
+    val leave by rememberUpdatedState(onLeave); val back by rememberUpdatedState(onReturn); val lost by rememberUpdatedState(onFocusLost)
+    DisposableEffect(enabled) {
+        if (!enabled) return@DisposableEffect onDispose { }
+        val window = (view.context as? android.app.Activity)?.window
+        window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        var hiddenAt = 0L
+        var focusLostAt = 0L
+        var pendingFocus: Runnable? = null
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            when (e) {
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
+                    pendingFocus?.let { view.removeCallbacks(it) }; pendingFocus = null
+                    hiddenAt = System.currentTimeMillis(); leave()
+                }
+                androidx.lifecycle.Lifecycle.Event.ON_START -> if (hiddenAt > 0) {
+                    back(((System.currentTimeMillis() - hiddenAt) / 1000).toInt()); hiddenAt = 0
+                }
+                else -> {}
+            }
+        }
+        // Perda de foco sem sair do app conta como 1 alerta; se o app for para segundo plano logo depois, conta só a saída
+        val focus = android.view.ViewTreeObserver.OnWindowFocusChangeListener { has ->
+            if (!has && hiddenAt == 0L) {
+                focusLostAt = System.currentTimeMillis()
+                pendingFocus = Runnable { pendingFocus = null; if (hiddenAt == 0L) lost() }.also { view.postDelayed(it, 1200) }
+            } else if (has) { pendingFocus?.let { view.removeCallbacks(it) }; pendingFocus = null
+                if (focusLostAt > 0 && System.currentTimeMillis() - focusLostAt < 1200) { focusLostAt = 0 }
+            }
+        }
+        owner.lifecycle.addObserver(obs)
+        view.viewTreeObserver.addOnWindowFocusChangeListener(focus)
+        onDispose {
+            owner.lifecycle.removeObserver(obs)
+            if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnWindowFocusChangeListener(focus)
+            pendingFocus?.let { view.removeCallbacks(it) }
+            window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+}
+
+@Composable
+private fun CheatBanner(reason: String?, count: Int) {
+    val d = ApexColors.isDarkNow
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (d) Color(0x4D451A03) else Color(0xFFFFFBEB))
+        .border(1.dp, if (d) Color(0x6692400E) else Color(0xFFFDE68A), RoundedCornerShape(12.dp)).padding(12.dp)) {
+        Icon(Icons.Outlined.Report, null, tint = Color(0xFFF59E0B), modifier = Modifier.size(16.dp)); Spacer(Modifier.width(8.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Comportamento suspeito detectado!", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (d) Color(0xFFFCD34D) else Color(0xFFB45309))
+            Text((reason ?: "Atividade fora da prova detectada") + if (count > 1) " ($count/$BLOCK_THRESHOLD alertas)" else "",
+                fontSize = 10.sp, color = if (d) Color(0x99FBBF24) else Color(0xB3D97706))
+            if (count >= BLOCK_THRESHOLD - 1) Text("Próxima violação encerrará o simulado automaticamente.", fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                color = if (d) Color(0xFFFCD34D) else Color(0xFFB45309))
+            Text("Acha que isso é um erro? Fale com suporte@apexenem.com.br", fontSize = 10.sp, color = if (d) Color(0x66FBBF24) else Color(0x80F59E0B))
+        }
+    }
+}
+
+@Composable
+private fun BlockedDialog(count: Int, reasons: List<String>, onDismiss: () -> Unit) {
+    val d = ApexColors.isDarkNow
+    Dialog(onDismissRequest = {}, properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(if (d) Color(0xFF1E293B) else Color.White)
+            .border(1.dp, if (d) Color(0x667F1D1D) else Color(0xFFFECACA), RoundedCornerShape(24.dp)).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.clip(RoundedCornerShape(16.dp)).background(if (d) Color(0x66450A0A) else Color(0xFFFEF2F2)).padding(14.dp)) {
+                    Icon(Icons.Outlined.GppBad, null, tint = Color(0xFFEF4444), modifier = Modifier.size(28.dp))
+                }
+                Text("Simulado Bloqueado", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = if (d) Color(0xFFF87171) else Color(0xFFB91C1C))
+                Text(buildAnnotatedString { append("O sistema anti-roubo detectou "); pushStyle(SpanStyle(fontWeight = FontWeight.Bold)); append("$count violações"); pop(); append(" de integridade durante a prova.") },
+                    fontSize = 12.sp, color = W.muted, textAlign = TextAlign.Center)
+            }
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (d) Color(0x33450A0A) else Color(0xFFFEF2F2))
+                .border(1.dp, if (d) Color(0x4D7F1D1D) else Color(0xFFFECACA), RoundedCornerShape(12.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("MOTIVOS DA DETECÇÃO:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (d) Color(0xFFFCA5A5) else Color(0xFFB91C1C))
+                reasons.forEach { r ->
+                    Row { Box(Modifier.padding(top = 6.dp).size(6.dp).clip(CircleShape).background(Color(0xFFF87171))); Spacer(Modifier.width(8.dp))
+                        Text(r, fontSize = 12.sp, color = if (d) Color(0xFFF87171) else Color(0xFFDC2626)) }
+                }
+            }
+            Text("Para garantir a integridade do simulado, esta sessão foi encerrada automaticamente.\nTente novamente e mantenha o app aberto durante toda a prova.",
+                fontSize = 11.sp, color = W.faint, textAlign = TextAlign.Center, lineHeight = 16.sp, modifier = Modifier.fillMaxWidth())
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFDC2626)).clickable(onClick = onDismiss).padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                Text("Entendido", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            }
+        }
+    }
 }

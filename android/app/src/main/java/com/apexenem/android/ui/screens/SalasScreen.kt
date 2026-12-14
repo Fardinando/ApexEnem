@@ -194,7 +194,7 @@ fun SalasScreen(onBack: () -> Unit) {
         }
         // Lista
         when {
-            salas == null -> repeat(2) { Box(Modifier.fillMaxWidth().height(224.dp).clip(RoundedCornerShape(16.dp)).background(W.track)) }
+            salas == null -> repeat(2) { com.apexenem.android.ui.components.ShimmerBox(Modifier.fillMaxWidth().height(224.dp), 16.dp) }
             salas!!.isEmpty() -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(W.card).webDashed(W.border, 24.dp, 2.dp).padding(40.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.clip(RoundedCornerShape(16.dp)).background(Brush.linearGradient(listOf(Color(0xFF3B82F6), Color(0xFF9333EA)))).padding(16.dp)) {
