@@ -3,6 +3,7 @@ import Hls from 'hls.js';
 import { ArrowLeft, Captions, Maximize, Minimize, PlayCircle, Search } from 'lucide-react';
 import { CardGridSkeleton, Skeleton } from './Skeleton';
 import { getApiAuthToken } from '../lib/authFetch';
+import { registrarEstudo } from '../lib/ofensiva';
 
 interface VideoLesson {
   id: string;
@@ -54,6 +55,17 @@ function Watermark({ name, id }: { name: string; id: string }) {
 function Player({ video, studentName, studentId, onBack }: { video: VideoLesson; studentName: string; studentId: string; onBack: () => void }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  // Ofensiva: conta depois de 1 minuto de vídeo tocando de verdade (não pulando).
+  const assistido = useRef({ segundos: 0, ultimo: -1, contou: false });
+  const aoTocar = () => {
+    const v = videoRef.current;
+    const a = assistido.current;
+    if (!v || a.contou) return;
+    const passo = v.currentTime - a.ultimo;
+    if (a.ultimo >= 0 && passo > 0 && passo < 2) a.segundos += passo;
+    a.ultimo = v.currentTime;
+    if (a.segundos >= 60) { a.contou = true; registrarEstudo(); }
+  };
   const [error, setError] = useState<string | null>(null);
   const [captionUrl, setCaptionUrl] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -126,6 +138,7 @@ function Player({ video, studentName, studentId, onBack }: { video: VideoLesson;
       <div ref={wrapRef} className="relative overflow-hidden rounded-2xl bg-black" onContextMenu={(e) => e.preventDefault()}>
         <video
           ref={videoRef}
+          onTimeUpdate={aoTocar}
           controls
           playsInline
           crossOrigin="anonymous"

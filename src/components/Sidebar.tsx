@@ -111,7 +111,7 @@ export default function Sidebar({ currentUser, activeTab, setActiveTab, onLogout
 
             <div className="flex items-center gap-3 mb-4 text-xs">
               <div className="flex items-center gap-1 bg-amber-50 dark:bg-amber-950/50 px-2.5 py-1.5 rounded-full font-bold text-amber-700 dark:text-amber-400">
-                <Flame className="h-3.5 w-3.5 fill-amber-500" />{currentUser.streak || 1}d
+                <Flame className="h-3.5 w-3.5 fill-amber-500" />{currentUser.streak ?? 0}d
               </div>
               <div className="flex items-center gap-1 bg-purple-50 dark:bg-purple-950/30 px-2.5 py-1.5 rounded-full font-bold text-purple-600 dark:text-purple-400">
                 <Zap className="h-3.5 w-3.5" />Nv.{levelInfo.level}
@@ -178,7 +178,7 @@ export default function Sidebar({ currentUser, activeTab, setActiveTab, onLogout
             <div>
               <span className="text-[10px] uppercase tracking-wider text-slate-400 font-mono block">Ofensiva</span>
               <div className="flex items-center justify-center gap-1 text-xs font-extrabold text-amber-600 dark:text-amber-400">
-                <Flame className="h-3.5 w-3.5 fill-amber-500" /><span>{currentUser.streak || 1}d</span>
+                <Flame className="h-3.5 w-3.5 fill-amber-500" /><span>{currentUser.streak ?? 0}d</span>
               </div>
             </div>
             <div className="border-l border-slate-200/60 dark:border-slate-800/60">

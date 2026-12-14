@@ -179,7 +179,7 @@ export default function DashboardView({
             {/* Number of days inside the flame */}
             <div className="absolute inset-0 flex flex-col justify-center items-center z-20">
               <span className="text-4xl font-extrabold font-display text-white drop-shadow-[0_2px_5px_rgba(0,0,0,0.55)] flex items-center justify-center leading-none">
-                {currentUser.streak || 1}
+                {currentUser.streak ?? 0}
               </span>
               <span className="text-[10px] uppercase tracking-wider font-mono font-black text-amber-50 drop-shadow-sm leading-none mt-0.5 block">
                 Dias
@@ -189,7 +189,7 @@ export default function DashboardView({
 
           <div className="relative z-10 space-y-1">
             <div>
-              <span className="text-sm font-display font-bold tracking-tight text-white">{currentUser.streak || 1} dias de garra</span>
+              <span className="text-sm font-display font-bold tracking-tight text-white">{currentUser.streak ?? 0} {(currentUser.streak ?? 0) === 1 ? "dia" : "dias"} de garra</span>
             </div>
             <p className="text-[10px] opacity-90 leading-relaxed text-amber-50 max-w-[90%] mx-auto">
               Complete simulados e redações para expandir seu fogo!

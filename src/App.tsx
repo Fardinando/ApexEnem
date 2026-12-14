@@ -4,9 +4,10 @@ import type { EssayCorrection, ActivityLog, WrongAnswer, QuestionMeta, QuestionR
 import { classifyQuestion } from './lib/api';
 import { computeTriProfile, EMPTY_TRI_PROFILE } from './lib/tri';
 import { saveQuestionResponses, fetchQuestionResponses } from './lib/supabase';
-import { calculateStreak, XP_REWARDS, getUnlockedAchievements, getAllAchievements, computeGamificationStats, type GamificationStats } from './lib/gamification';
+import { XP_REWARDS, getUnlockedAchievements, getAllAchievements, computeGamificationStats, type GamificationStats } from './lib/gamification';
 import { loadSpecialAds } from './lib/ads';
 import { trackEssayScore, trackXpWeekly } from './lib/salasTracking';
+import { EVENTO_OFENSIVA, ofensivaAtual, registrarEstudo, type Ofensiva } from './lib/ofensiva';
 import AuthView from './components/AuthView';
 import OnboardingView from './components/OnboardingView';
 import Sidebar from './components/Sidebar';
@@ -67,6 +68,17 @@ export default function App() {
   // de uma conta anterior neste navegador.
   const [totalXp, setTotalXp] = useState(0);
   const [longestStreak, setLongestStreak] = useState(0);
+
+  // Ação de estudo em qualquer tela atualiza a ofensiva aqui (lib/ofensiva.ts).
+  useEffect(() => {
+    const aoEstudar = (e: Event) => {
+      const o = (e as CustomEvent<Ofensiva>).detail;
+      setProfile((prev: any) => (prev ? { ...prev, ...o } : prev));
+      setLongestStreak((prev) => Math.max(prev, o.longest_streak));
+    };
+    window.addEventListener(EVENTO_OFENSIVA, aoEstudar);
+    return () => window.removeEventListener(EVENTO_OFENSIVA, aoEstudar);
+  }, []);
   const [triProfile, setTriProfile] = useState<TriProfile>(EMPTY_TRI_PROFILE);
   const [currentPath, setCurrentPath] = useState(window.location.pathname);
 
@@ -195,31 +207,8 @@ export default function App() {
           localStorage.setItem('ApexEnem_longest_streak', String(serverStreak));
         } catch { /* noop */ }
 
-        // Calculate and update streak
-        if (p) {
-          const todayStr = new Date().toISOString().split('T')[0];
-          const serverLastLogin = p.last_login_date || '';
-          const localLastLogin = localStorage.getItem('ApexEnem_last_login') || '';
-
-          // Use whichever is more recent
-          const effectiveLastLogin = serverLastLogin > localLastLogin ? serverLastLogin : localLastLogin;
-
-          const { newStreak, isNewDay, streakBroken } = calculateStreak(effectiveLastLogin);
-          if (isNewDay && newStreak > 0) {
-            const updatedStreak = streakBroken ? 1 : (p.streak || 0) + newStreak;
-            const newLongest = Math.max(updatedStreak, longestStreak);
-            setLongestStreak(newLongest);
-            localStorage.setItem('ApexEnem_longest_streak', String(newLongest));
-            localStorage.setItem('ApexEnem_last_login', todayStr);
-            await upsertProfile({
-              id: session.user.id,
-              streak: updatedStreak,
-              longest_streak: newLongest,
-              last_login_date: todayStr,
-            }).catch(() => {});
-            setProfile((prev: any) => ({ ...prev, streak: updatedStreak, last_login_date: todayStr }));
-          }
-        }
+        // A ofensiva NÃO sobe ao entrar: só com ação de estudo (lib/ofensiva.ts,
+        // mesma regra do app Android).
 
         const [essays, sims, logs, progress] = await Promise.all([
           fetchEssays(session.user.id),
@@ -362,6 +351,7 @@ export default function App() {
         handleWrongAnswer('Redação', 'redacao');
       }
       // Award XP for essay
+      registrarEstudo();
       const xpEarned = XP_REWARDS.ESSAY_CORRECTION;
       const newXp = totalXp + xpEarned;
       setTotalXp(newXp);
@@ -396,6 +386,7 @@ export default function App() {
       const p = await getProfile(session.user.id);
       if (p) setProfile(p);
       // Award XP for simulado
+      registrarEstudo();
       let xpEarned = XP_REWARDS.SIMULADO_PASS;
       if (scorePercent >= 80) xpEarned = XP_REWARDS.SIMULADO_HIGH_SCORE;
       if (scorePercent === 100) xpEarned = XP_REWARDS.SIMULADO_PERFECT;
@@ -513,18 +504,18 @@ export default function App() {
     serie: profile?.serie,
     targetScore: profile?.target_score,
     hardSubjects: profile?.hard_subjects,
-    streak: profile?.streak || 1,
+    streak: ofensivaAtual(profile?.streak, profile?.last_login_date),
     lastLoginDate: profile?.last_login_date,
     confirmed: true,
     totalXp,
-    longestStreak: Math.max(longestStreak, profile?.streak || 1),
+    longestStreak: Math.max(longestStreak, profile?.streak || 0),
   }), [profile, session, totalXp, longestStreak]);
 
   const gamificationStats = useMemo(() => computeGamificationStats({
     essays: essayCorrections,
     simulados: simuladosHistory,
-    streak: profile?.streak || 1,
-    longestStreak: Math.max(longestStreak, profile?.streak || 1),
+    streak: ofensivaAtual(profile?.streak, profile?.last_login_date),
+    longestStreak: Math.max(longestStreak, profile?.streak || 0),
     totalXp,
   }), [essayCorrections, simuladosHistory, profile, longestStreak, totalXp]);
 
@@ -697,7 +688,7 @@ export default function App() {
       state: profile?.state,
       city: profile?.city,
       confirmed: true,
-      streak: profile?.streak || 1,
+      streak: ofensivaAtual(profile?.streak, profile?.last_login_date),
       lastLoginDate: new Date().toISOString().split('T')[0],
     };
     return (

@@ -8,6 +8,7 @@ import CoinGateModal from './CoinGateModal';
 import { useCoinGate } from '../lib/useCoinGate';
 import { addCoins, getFeatureCost, refreshWallet } from '../lib/coins';
 import { getParamsForQuestion, generateQuestionId } from '../lib/tri-params';
+import { registrarEstudo } from '../lib/ofensiva';
 
 function cleanText(s: string): string {
   if (!s || typeof s !== 'string') return s || '';
@@ -208,6 +209,7 @@ export default function PerguntasView({ onWrongAnswer, hardSubjects = [], triPro
 
   const handleSelectOption = (questionId: string, optionLetter: 'A' | 'B' | 'C' | 'D' | 'E') => {
     if (selectedAnswers[questionId]) return;
+    registrarEstudo();
 
     setSelectedAnswers({
       ...selectedAnswers,

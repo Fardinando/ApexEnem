@@ -8,6 +8,7 @@ import { CardGridSkeleton } from './Skeleton';
 import { addCoins, getFeatureCost } from '../lib/coins';
 import CoinGateModal from './CoinGateModal';
 import { trackLessonCompleted } from '../lib/salasTracking';
+import { registrarEstudo } from '../lib/ofensiva';
 
 interface AulasViewProps {
   currentUser: { name: string; id?: string; hardSubjects?: string[]; serie?: string };
@@ -125,6 +126,7 @@ function AulasIA({ currentUser, wrongAnswers }: { currentUser: AulasViewProps['c
       setLesson(l);
       // Conta como aula consumida no ranking semanal das salas
       trackLessonCompleted(1);
+      registrarEstudo();
     }
     setLoading(false);
   };
