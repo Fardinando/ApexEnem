@@ -2576,7 +2576,7 @@ app.get("/api/videos", async (_req, res) => {
   if (!supabaseAdmin) return res.status(503).json({ error: "Indisponível." });
   const { data, error } = await supabaseAdmin
     .from("video_lessons")
-    .select("id, title, area, topic, duration_s, has_captions, sort")
+    .select("id, title, area, topic, teacher, duration_s, has_captions, sort")
     .eq("published", true)
     .order("area").order("sort").order("title");
   if (error) return res.status(500).json({ error: "Falha ao listar videoaulas." });

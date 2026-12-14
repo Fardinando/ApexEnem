@@ -66,6 +66,33 @@ def titulo_de(arquivo: Path) -> str:
     return t.strip() or arquivo.stem
 
 
+# Assunto com acento a partir do sufixo do nome do arquivo ("Aula 01 - Funcao de Primeiro Grau").
+ASSUNTOS = {
+    "analise combinatoria": "Análise Combinatória", "estatistica": "Estatística",
+    "funcao de primeiro grau": "Função do 1º Grau", "funcao de segundo grau": "Função do 2º Grau",
+    "funcao exponencial": "Função Exponencial", "geometria analitica": "Geometria Analítica",
+    "matematica financeira": "Matemática Financeira", "matematica geral": "Matemática Geral",
+    "mmc e trabalho em grupo": "MMC e MDC", "progressao aritmetica": "Progressão Aritmética",
+    "radiciacao e potenciacao": "Radiciação e Potenciação", "razao e proporcao": "Razão e Proporção",
+    "ondulatoria e som": "Ondulatória e Som", "reproducao": "Reprodução",
+}
+
+
+def assunto_de(arquivo: Path) -> str | None:
+    t = titulo_de(arquivo)
+    if " - " not in t:
+        return None
+    sufixo = t.rsplit(" - ", 1)[1].strip()
+    chave = unicodedata.normalize("NFKD", sufixo).encode("ascii", "ignore").decode().lower()
+    return ASSUNTOS.get(chave, sufixo)
+
+
+def divulgacao(arquivo: Path) -> bool:
+    """Vídeos de divulgação do curso do professor: não entram no ApexEnem."""
+    nome = unicodedata.normalize("NFKD", arquivo.stem).encode("ascii", "ignore").decode().lower()
+    return "apresentacao do curso" in nome
+
+
 def duracao(ffprobe: str, arquivo: Path) -> float:
     out = subprocess.run(
         [ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(arquivo)],
@@ -304,7 +331,7 @@ def main() -> None:
     if s3:
         configurar_cors(s3)
 
-    videos = sorted(p for p in raiz.rglob("*") if p.suffix.lower() in {".mp4", ".mov", ".mkv"})
+    videos = sorted(p for p in raiz.rglob("*") if p.suffix.lower() in {".mp4", ".mov", ".mkv"} and not divulgacao(p))
     kbps = kbps_do_orcamento(args.ffprobe, videos, args.orcamento_gb)
     usados: set[str] = {v["id"] for v in estado.values()}
     feitos = 0
@@ -332,7 +359,7 @@ def main() -> None:
             legendar(args.ffmpeg, origem, pasta / "pt.vtt")
             tem_legenda = True
         aula = {
-            "id": vid, "title": titulo_de(origem), "area": area, "topic": topico,
+            "id": vid, "title": titulo_de(origem), "area": area, "topic": topico or assunto_de(origem),
             "duration_s": int(duracao(args.ffprobe, origem)), "hls_prefix": f"videos/{vid}",
             "has_captions": tem_legenda, "sort": n,
             # "Outros" (não classificados) entram ocultos até alguém revisar.
