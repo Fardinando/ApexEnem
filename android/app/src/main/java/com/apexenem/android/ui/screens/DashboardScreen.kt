@@ -407,7 +407,7 @@ private val DropShape = RoundedCornerShape(topStartPercent = 50, topEndPercent =
 
 @Composable
 private fun StreakCard(streak: Int, level: Int, title: String, xp: Int, next: Int, progress: Float) {
-    val days = streak.coerceAtLeast(1)
+    val days = streak.coerceAtLeast(0)
     Column(
         Modifier.fillMaxWidth().heightIn(min = 220.dp).clip(RoundedCornerShape(24.dp))
             .background(Brush.linearGradient(listOf(Color(0xFFF59E0B), Color(0xFFD97706)))).padding(20.dp),
@@ -605,7 +605,7 @@ internal suspend fun loadDashboard(): DashData = kotlinx.coroutines.coroutineSco
     val p = prof.await()
     DashData(
         name = p.str("name"), target = p.int("target_score"),
-        streak = p.int("streak") ?: 1, longestStreak = p.int("longest_streak") ?: 0, xp = p.int("total_xp") ?: 0,
+        streak = com.apexenem.android.data.Gamification.effectiveStreak(p), longestStreak = p.int("longest_streak") ?: 0, xp = p.int("total_xp") ?: 0,
         essays = ess.await().map { e -> EssayItem(e.str("title") ?: "Redação", e.int("score") ?: 0, e.str("date") ?: "", e.arr("competencies").map { it.int("score") ?: 0 }) },
         simulados = sims.await().map { (it.str("subject") ?: "Geral") to (it.int("scorePercent") ?: 0) },
         tri = tri.await(), avatar = p.str("avatar"), questions = qs.await(),

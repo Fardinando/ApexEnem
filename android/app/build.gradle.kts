@@ -96,6 +96,7 @@ dependencies {
     implementation(libs.media3.ui)
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play)
+    implementation(libs.androidx.work)
 
     debugImplementation(libs.androidx.ui.tooling)
 

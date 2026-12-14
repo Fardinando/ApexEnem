@@ -348,5 +348,7 @@ private suspend fun correctEssay(title: String, text: String?, imageB64: String?
     com.apexenem.android.data.Gamification.awardXp(com.apexenem.android.data.Gamification.XP_ESSAY)
     SalasTracking.track("essay", c.score)
     com.apexenem.android.data.Wallet.refresh()
+    // Correcao demora: se a pessoa saiu do app, avisa por notificacao
+    com.apexenem.android.data.Notify.essayDone(title, c.score)
     return c
 }

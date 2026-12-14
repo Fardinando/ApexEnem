@@ -3,6 +3,7 @@ package com.apexenem.android.data
 import android.content.Context
 import com.apexenem.android.BuildConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -78,24 +79,38 @@ object Backend {
     }
 
     /** Renova a sessao uma unica vez mesmo com varias chamadas concorrentes. */
-    private suspend fun refreshSession(staleToken: String?): Boolean = refreshLock.withLock {
+    /**
+     * Renova a sessao uma unica vez mesmo com varias chamadas concorrentes.
+     * NonCancellable: o Supabase troca o refresh token a cada uso. Se a tela que pediu a renovacao fechar
+     * no meio e a resposta nao for gravada, o token velho fica invalido e a pessoa cai para o login.
+     */
+    private suspend fun refreshSession(staleToken: String?): Boolean = withContext(NonCancellable + Dispatchers.IO) { refreshLock.withLock {
         val cur = store.current()
-        if (cur.accessToken != null && cur.accessToken != staleToken) return true // outra chamada ja renovou
-        val refresh = cur.refreshToken ?: return false
+        if (cur.accessToken != null && cur.accessToken != staleToken) return@withLock true // outra chamada ja renovou
+        val refresh = cur.refreshToken ?: return@withLock false
         val req = Request.Builder()
             .url("$sbUrl/auth/v1/token?grant_type=refresh_token")
             .addHeader("apikey", sbKey)
             .post(buildJsonObject { put("refresh_token", refresh) }.toString().toRequestBody(JSON_MT))
             .build()
-        val (code, body) = runCatching { run(req) }.getOrElse { return false }
+        // Falha de rede: mantem a sessao e tenta de novo depois
+        val (code, body) = runCatching { run(req) }.getOrElse { return@withLock false }
         if (code !in 200..299) {
+            android.util.Log.w("Backend", "refresh recusado ($code): ${body.take(200)}")
             if (code == 400 || code == 401) store.clear() // refresh invalido -> volta pro login
-            return false
+            return@withLock false
         }
         val session = runCatching { ApexApi.json.decodeFromString(ApexApi.AuthSession.serializer(), body) }.getOrNull()
-            ?: return false
+            ?: return@withLock false
         store.save(session)
         true
+    } }
+
+    /** Renova antes de vencer (abertura do app e tarefa em segundo plano), para nao depender de um 401 no meio do uso. */
+    suspend fun ensureFresh() {
+        val t = store.current().accessToken ?: return
+        val exp = jwtClaim(t, "exp")?.toLongOrNull() ?: return
+        if (exp - System.currentTimeMillis() / 1000 < 600) refreshSession(t)
     }
 
     // ---------------------------------------------------------------- API ApexEnem

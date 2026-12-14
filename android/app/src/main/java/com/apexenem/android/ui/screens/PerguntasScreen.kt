@@ -99,6 +99,7 @@ fun PerguntasScreen() {
                 QuestionCard(idx, q, questions.size, area, answers[idx], isLast = idx == revealed - 1, canNext = revealed < questions.size,
                     onAnswer = { c ->
                         answers[idx] = c
+                        scope.launch { com.apexenem.android.data.Gamification.recordActivity() }
                         scope.launch { Tri.save(listOf(Triple("ai-${q.statement.hashCode()}", ('A' + c).toString() to ('A' + q.correct).toString(), area)), "pergunta-ia", Tri.AI) }
                     }, onNext = { revealed++ })
             }

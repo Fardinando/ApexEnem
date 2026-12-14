@@ -129,7 +129,7 @@ object ApexApi {
     suspend fun signOut(accessToken: String): Result<Unit> = withContext(Dispatchers.IO) {
         if (!isConfigured) return@withContext Result.Ok(Unit)
         val req = Request.Builder()
-            .url("$supabaseUrl/auth/v1/logout")
+            .url("$supabaseUrl/auth/v1/logout?scope=local")
             .addHeader("apikey", supabaseKey)
             .addHeader("Authorization", "Bearer $accessToken")
             .post("".toRequestBody(JSON))

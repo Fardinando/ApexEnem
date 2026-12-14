@@ -98,7 +98,9 @@ fun AppNavHost() {
         return
     }
 
-    LaunchedEffect(session.accessToken) { com.apexenem.android.data.Gamification.touchStreak(); com.apexenem.android.data.Wallet.refresh() }
+    LaunchedEffect(Unit) { com.apexenem.android.data.Backend.ensureFresh() }
+    LaunchedEffect(session.accessToken) { com.apexenem.android.data.Wallet.refresh() }
+    NotificationPermissionAsk()
     var showMore by remember { mutableStateOf(false) }
     val logout: () -> Unit = {
         scope.launch {
@@ -171,7 +173,7 @@ private fun MoreSheet(name: String, email: String, onDismiss: () -> Unit, onGo: 
     var prof by remember { mutableStateOf<kotlinx.serialization.json.JsonElement?>(null) }
     LaunchedEffect(Unit) {
         val uid = com.apexenem.android.data.Backend.userId()
-        if (uid != null) prof = runCatching { com.apexenem.android.data.Backend.sbSelect("profiles", "id=eq.$uid&select=avatar,streak,total_xp,target_score").firstOrNull() }.getOrNull()
+        if (uid != null) prof = runCatching { com.apexenem.android.data.Backend.sbSelect("profiles", "id=eq.$uid&select=avatar,streak,last_login_date,total_xp,target_score").firstOrNull() }.getOrNull()
     }
     val dark = ApexColors.isDarkNow
     // Igual ao bottom sheet "Mais" do Sidebar.tsx
@@ -193,7 +195,7 @@ private fun MoreSheet(name: String, email: String, onDismiss: () -> Unit, onGo: 
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 val amberBg = if (dark) Color(0x80451A03) else Color(0xFFFFFBEB); val amberFg = if (dark) Color(0xFFFBBF24) else Color(0xFFB45309)
-                Chip(Icons.Filled.LocalFireDepartment, "${prof.int("streak") ?: 1}d", amberBg, amberFg, Color(0xFFF59E0B))
+                Chip(Icons.Filled.LocalFireDepartment, "${com.apexenem.android.data.Gamification.effectiveStreak(prof)}d", amberBg, amberFg, Color(0xFFF59E0B))
                 Chip(Icons.Outlined.Bolt, "Nv.${com.apexenem.android.ui.screens.levelFromXp(prof.int("total_xp") ?: 0).first}",
                     if (dark) Color(0x4D3B0764) else Color(0xFFFAF5FF), if (dark) Color(0xFFC084FC) else Color(0xFF9333EA))
                 Chip(Icons.Outlined.TrackChanges, "Meta: ${prof.int("target_score") ?: 750}",
@@ -244,6 +246,22 @@ private fun Chip(icon: androidx.compose.ui.graphics.vector.ImageVector, text: St
 private fun initials(n: String): String {
     val p = n.trim().split(" ").filter { it.isNotBlank() }
     return when { p.isEmpty() -> "E"; p.size == 1 -> p[0].take(2).uppercase(); else -> "${p[0][0]}${p.last()[0]}".uppercase() }
+}
+
+/** Android 13+: pede permissao de notificacao uma vez, depois do login. */
+@Composable
+private fun NotificationPermissionAsk() {
+    if (android.os.Build.VERSION.SDK_INT < 33) return
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        val prefs = ctx.getSharedPreferences("apex_prefs", android.content.Context.MODE_PRIVATE)
+        val granted = androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!granted && !prefs.getBoolean("notif_asked", false)) {
+            prefs.edit().putBoolean("notif_asked", true).apply()
+            launcher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 }
 
 /** Nav mobile idêntica ao Sidebar.tsx:58-90 do web. */

@@ -2,11 +2,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
         android:allowBackup="true"
         android:label="ApexEnem"
-        android:icon="@drawable/logo_favicon"
-        android:roundIcon="@drawable/logo_favicon"
+        android:icon="@mipmap/ic_light"
+        android:roundIcon="@mipmap/ic_light"
         android:usesCleartextTraffic="false"
         android:supportsRtl="true"
         android:theme="@style/Theme.ApexEnem">
@@ -28,10 +29,31 @@
             android:exported="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:theme="@style/Theme.ApexEnem">
+        </activity>
+        <!-- Icone do app: fundo branco ou preto com a logo. IconSwitcher liga um e desliga o outro. -->
+        <activity-alias
+            android:name=".LauncherLight"
+            android:targetActivity=".MainActivity"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_light"
+            android:roundIcon="@mipmap/ic_light">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherDark"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_dark"
+            android:roundIcon="@mipmap/ic_dark">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
     </application>
 </manifest>

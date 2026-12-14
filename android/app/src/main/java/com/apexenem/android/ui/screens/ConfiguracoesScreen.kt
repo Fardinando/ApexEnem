@@ -107,6 +107,8 @@ fun ConfiguracoesScreen(userEmail: String, onBack: () -> Unit, onLogout: () -> U
             }
         }
 
+        IconeENotificacoes()
+
         DoisFatores()
         TrocarSenha(onMsg = { msg = it; err = null }, onErr = { err = it; msg = null })
 
@@ -498,5 +500,47 @@ private fun PlanoCard(p: Plano) {
         }
         if (pop) Text("MAIS POPULAR", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, letterSpacing = 0.5.sp,
             modifier = Modifier.align(Alignment.TopCenter).clip(RoundedCornerShape(50)).background(W.blue).padding(horizontal = 12.dp, vertical = 2.dp))
+    }
+}
+
+/** Cor de fundo do ícone do app e quais avisos o app manda. */
+@Composable
+private fun IconeENotificacoes() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var icon by remember { mutableStateOf(com.apexenem.android.data.IconSwitcher.choice(ctx)) }
+    WebCard(padding = 24.dp, gap = 16.dp) {
+        CardHead(Icons.Outlined.LightMode, W.blue, "Ícone do app")
+        Text("Por padrão o ícone fica branco no modo claro e preto no modo escuro. A troca aparece ao sair do app.", fontSize = 11.sp, color = W.faint, lineHeight = 16.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(com.apexenem.android.data.IconSwitcher.AUTO to "Automático", com.apexenem.android.data.IconSwitcher.LIGHT to "Branco", com.apexenem.android.data.IconSwitcher.DARK to "Preto").forEach { (k, label) ->
+                val sel = icon == k
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).border(if (sel) 2.dp else 1.dp, if (sel) W.blue else W.border, RoundedCornerShape(12.dp))
+                    .clickable { icon = k; com.apexenem.android.data.IconSwitcher.setChoice(ctx, k) }.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    val bg = when (k) { com.apexenem.android.data.IconSwitcher.LIGHT -> Color.White; com.apexenem.android.data.IconSwitcher.DARK -> Color.Black; else -> Color.Transparent }
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(if (k == com.apexenem.android.data.IconSwitcher.AUTO) Color.White else bg).border(1.dp, W.border, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                        if (k == com.apexenem.android.data.IconSwitcher.AUTO) Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(22.dp).background(Color.Black))
+                        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.apexenem.android.R.drawable.logo_favicon), null, Modifier.size(28.dp))
+                    }
+                    Text(label, fontSize = 11.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium, color = if (sel) W.blue else W.muted, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
+        }
+    }
+    WebCard(padding = 24.dp, gap = 12.dp) {
+        CardHead(Icons.Outlined.Notifications, W.amber, "Notificações")
+        listOf(
+            Triple(com.apexenem.android.data.Notify.CH_STREAK, "Lembrete de ofensiva", "À noite, se você ainda não estudou hoje"),
+            Triple(com.apexenem.android.data.Notify.CH_SALAS, "Salas", "Quando um colega passa na sua frente"),
+            Triple(com.apexenem.android.data.Notify.CH_ESSAY, "Correção de redação", "Quando a correção fica pronta"),
+        ).forEach { (ch, t, d) ->
+            var on by remember { mutableStateOf(com.apexenem.android.data.Notify.enabled(ctx, ch)) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(t, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = W.title)
+                    Text(d, fontSize = 11.sp, color = W.faint)
+                }
+                Switch(checked = on, onCheckedChange = { on = it; com.apexenem.android.data.Notify.setEnabled(ctx, ch, it) })
+            }
+        }
     }
 }

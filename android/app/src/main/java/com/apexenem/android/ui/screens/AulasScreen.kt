@@ -257,6 +257,7 @@ private suspend fun fetchLesson(area: String): Lesson {
         put("weakTopics", JsonArray(emptyList())); put("wrongAnswers", JsonArray(emptyList()))
     }
     var r = Backend.resolveAiTask(Backend.apiPost("/api/lesson", body), maxAttempts = 72)
+    com.apexenem.android.data.Gamification.recordActivity()
     if (r is JsonPrimitive || r.str("title") == null) {
         val raw = (r as? JsonPrimitive)?.content ?: r.toString()
         val m = Regex("\\{[\\s\\S]*\\}").find(raw.replace("```json", "").replace("```", ""))?.value

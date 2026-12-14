@@ -518,6 +518,7 @@ private fun Insight(icon: ImageVector, label: String, value: String) {
 /** Tracking das salas (salasTracking.ts) — silencioso. */
 object SalasTracking {
     suspend fun track(kind: String, value: Int) {
+        com.apexenem.android.data.Gamification.recordActivity()
         runCatching { Backend.apiPost("/api/salas/track", buildJsonObject { put("kind", kind); put("value", value) }) }
     }
 }
