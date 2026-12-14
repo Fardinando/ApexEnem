@@ -32,7 +32,8 @@ object Gamification {
         val p = Backend.sbSelect("profiles", "id=eq.$uid&select=streak,longest_streak,last_login_date").firstOrNull() ?: return@runCatching
         val today = today()
         val last = p.str("last_login_date")?.take(10)
-        if (last == today) { recordedDay = today; return@runCatching }
+        // Conta nova nasce com last_login_date = hoje e ofensiva 0: o primeiro estudo vale 1.
+        if (last == today && (p.int("streak") ?: 0) > 0) { recordedDay = today; return@runCatching }
         val streak = if (last == yesterday()) (p.int("streak") ?: 0) + 1 else 1
         Backend.sbPatch("profiles", "id=eq.$uid", buildJsonObject {
             put("streak", streak); put("longest_streak", maxOf(streak, p.int("longest_streak") ?: 0)); put("last_login_date", today)

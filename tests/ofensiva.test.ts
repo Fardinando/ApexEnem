@@ -68,6 +68,16 @@ describe('registrarEstudo', () => {
     await registrarEstudo();
     expect(gravado).toBeNull();
   });
+  it('conta nova (último dia = hoje, ofensiva 0): primeiro estudo vale 1', async () => {
+    perfil = { streak: 0, longest_streak: 0, last_login_date: '2026-12-14' };
+    const { registrarEstudo } = await carregar();
+    await registrarEstudo();
+    expect(gravado).toEqual({ streak: 1, longest_streak: 1, last_login_date: '2026-12-14' });
+  });
+  it('conta nova mostra 0 antes de estudar', async () => {
+    const { ofensivaAtual } = await carregar();
+    expect(ofensivaAtual(0, '2026-12-14')).toBe(0);
+  });
   it('conta uma vez por dia, mesmo com várias ações', async () => {
     perfil = { streak: 1, longest_streak: 1, last_login_date: '2026-12-13' };
     const { registrarEstudo } = await carregar();

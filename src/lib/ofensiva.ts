@@ -52,9 +52,11 @@ export function registrarEstudo(): Promise<void> {
       if (error || !p) return;
       const ultimo = String(p.last_login_date || '').slice(0, 10);
       let novo: Ofensiva;
-      if (ultimo === hoje) {
-        novo = { streak: p.streak || 1, longest_streak: p.longest_streak || 0, last_login_date: hoje };
+      if (ultimo === hoje && (p.streak || 0) > 0) {
+        // Já contou hoje (aqui ou no app Android).
+        novo = { streak: p.streak, longest_streak: p.longest_streak || 0, last_login_date: hoje };
       } else {
+        // Conta nova nasce com last_login_date = hoje e ofensiva 0: o primeiro estudo vale 1.
         const streak = ultimo === ontem() ? (p.streak || 0) + 1 : 1;
         novo = { streak, longest_streak: Math.max(streak, p.longest_streak || 0), last_login_date: hoje };
         const { error: e2 } = await supabase.from('profiles').update(novo).eq('id', uid);
