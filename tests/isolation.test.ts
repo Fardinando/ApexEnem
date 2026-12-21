@@ -5,6 +5,7 @@
 // de Supabase). Fazem fetch contra a URL de homologação se TEST_BASE_URL estiver
 // setada; caso contrário, apenas validam contratos de resposta via mock.
 
+import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 
 const BASE = process.env.TEST_BASE_URL || "";
@@ -47,11 +48,15 @@ describe("Isolamento multi-tenant", () => {
     expect(bodyA.user.id).not.toBe(bodyB.user.id);
   });
 
-  it("Contrato: /api/parent/signup exige e-mail cadastrado como parent_email", () => {
-    // Sem base live, validamos o formato do payload esperado.
-    const payload = { email: "x@example.com", password: "senha12345", name: "N" };
-    expect(payload.email).toMatch(/@/);
-    expect(payload.password.length).toBeGreaterThanOrEqual(8);
+  it("Cadastro de responsável: busca exata, sem senha do cliente e sem conta pré-confirmada", () => {
+    const api = readFileSync(new URL("../api/index.ts", import.meta.url), "utf8");
+    expect(api).not.toMatch(/ilike\(\s*["']parent_email/); // "_" viraria curinga
+    const inicio = api.indexOf('app.post("/api/parent/signup"');
+    const rota = api.slice(inicio, api.indexOf('app.get("/api/parent/students"', inicio));
+    expect(inicio).toBeGreaterThan(-1);
+    expect(rota).not.toContain("req.body.password");
+    expect(rota).toContain("email_confirm: false");
+    expect(api).not.toContain("/api/send-confirmation");
   });
 
   it("Contrato: /api/retention exige x-vercel-cron ou CRON_SECRET", () => {

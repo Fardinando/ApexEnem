@@ -37,7 +37,6 @@ export default function ControleParentalPage() {
   const [mode, setMode] = useState<'login' | 'signup' | 'dashboard'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [passwordConfirm, setPasswordConfirm] = useState('');
   const [showPwd, setShowPwd] = useState(false);
   const [captchaToken, setCaptchaToken] = useState('');
   const [captchaReset, setCaptchaReset] = useState(0);
@@ -95,34 +94,19 @@ export default function ControleParentalPage() {
   const fazerSignup = async (e: React.FormEvent) => {
     e.preventDefault();
     setErro(null); setSucesso(null);
-    if (password.length < 8) { setErro('Senha com pelo menos 8 caracteres.'); return; }
-    if (password !== passwordConfirm) { setErro('As duas senhas não coincidem.'); return; }
-    if (HCAPTCHA_SITE_KEY && !captchaToken) { setErro('Resolva a verificação (hCaptcha) antes de continuar.'); return; }
     setLoading(true);
     try {
       const r = await fetch('/api/parent/signup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.toLowerCase().trim(), password }),
+        body: JSON.stringify({ email: email.toLowerCase().trim() }),
       });
       const body = await r.json().catch(() => ({}));
       if (!r.ok) {
         setErro(body.error || 'Falha ao criar conta de responsável.');
         return;
       }
-      // Agora loga automaticamente
-      const { error } = await supabase.auth.signInWithPassword({
-        email: email.toLowerCase().trim(),
-        password,
-        options: { captchaToken: captchaToken || undefined },
-      });
-      novoCaptcha();
-      if (error) {
-        setSucesso('Conta criada. Faça login com o e-mail e senha.');
-        setMode('login');
-      } else {
-        setMode('dashboard');
-      }
+      setSucesso('Se este e-mail foi indicado por um estudante, enviamos um link para você criar sua senha. Confira também a caixa de spam.');
     } finally { setLoading(false); }
   };
 
@@ -208,7 +192,7 @@ export default function ControleParentalPage() {
 
             {mode === 'signup' && (
               <div className="p-3 mb-4 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 rounded-xl text-[11px] text-amber-800 dark:text-amber-200 leading-relaxed">
-                Só é possível criar conta de responsável com um e-mail que já foi cadastrado como responsável legal durante o signup de um estudante menor de idade.
+                Só é possível criar conta de responsável com um e-mail que já foi cadastrado como responsável legal durante o cadastro de um estudante menor de idade. Você vai receber um link nesse e-mail para criar sua senha.
               </div>
             )}
 
@@ -222,36 +206,27 @@ export default function ControleParentalPage() {
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold" htmlFor="parent-pwd">Senha</label>
-                <div className="relative">
-                  <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400"><Lock className="h-4 w-4" /></span>
-                  <input id="parent-pwd" type={showPwd ? 'text' : 'password'} required minLength={8} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={(e) => setPassword(e.target.value)}
-                    className="w-full pl-10 pr-10 py-2.5 bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500" placeholder="Mínimo 8 caracteres" />
-                  <button type="button" aria-label={showPwd ? 'Ocultar senha' : 'Mostrar senha'} onClick={() => setShowPwd(!showPwd)} className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 cursor-pointer">
-                    {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
-              </div>
-
-              {mode === 'signup' && (
+              {mode === 'login' && (
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold" htmlFor="parent-pwd2">Confirme a senha</label>
+                  <label className="text-xs font-semibold" htmlFor="parent-pwd">Senha</label>
                   <div className="relative">
                     <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400"><Lock className="h-4 w-4" /></span>
-                    <input id="parent-pwd2" type={showPwd ? 'text' : 'password'} required minLength={8} autoComplete="new-password" value={passwordConfirm} onChange={(e) => setPasswordConfirm(e.target.value)}
-                      className={`w-full pl-10 pr-3 py-2.5 bg-slate-50 dark:bg-[#0f172a] border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 ${passwordConfirm && password !== passwordConfirm ? 'border-red-400 focus:border-red-500' : 'border-slate-200 dark:border-slate-800 focus:border-blue-500'}`} placeholder="Digite a senha de novo" />
+                    <input id="parent-pwd" type={showPwd ? 'text' : 'password'} required minLength={8} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)}
+                      className="w-full pl-10 pr-10 py-2.5 bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500" placeholder="Mínimo 8 caracteres" />
+                    <button type="button" aria-label={showPwd ? 'Ocultar senha' : 'Mostrar senha'} onClick={() => setShowPwd(!showPwd)} className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 cursor-pointer">
+                      {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
                   </div>
                 </div>
               )}
 
-              <HCaptchaBox onToken={setCaptchaToken} resetKey={captchaReset} />
+              {mode === 'login' && <HCaptchaBox onToken={setCaptchaToken} resetKey={captchaReset} />}
 
               {erro && <div className="p-2.5 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg">{erro}</div>}
               {sucesso && <div className="p-2.5 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs rounded-lg">{sucesso}</div>}
 
               <button type="submit" disabled={loading} className="w-full py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-bold rounded-xl flex items-center justify-center gap-2 cursor-pointer">
-                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : (mode === 'login' ? 'Entrar no painel' : 'Criar conta de responsável')}
+                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : (mode === 'login' ? 'Entrar no painel' : 'Receber link por e-mail')}
               </button>
             </form>
           </section>

@@ -164,7 +164,7 @@ if (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) {
 
 const HMAC_SECRET = process.env.HMAC_SECRET;
 if (!HMAC_SECRET) {
-  console.warn("WARNING: HMAC_SECRET not set — email confirmation tokens will NOT be signed. Set HMAC_SECRET in env.");
+  console.warn("WARNING: HMAC_SECRET not set — links do painel do responsável não funcionarão. Set HMAC_SECRET in env.");
 }
 
 function getBaseUrl(): string {
@@ -173,18 +173,6 @@ function getBaseUrl(): string {
   if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
   if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
   return `http://localhost:${PORT}`;
-}
-
-function signToken(email: string, code: string): string {
-  if (!HMAC_SECRET) throw new Error("HMAC_SECRET não configurado");
-  if (typeof email !== "string" || typeof code !== "string") throw new Error("Email e código devem ser strings");
-  return crypto.createHmac("sha256", HMAC_SECRET).update(`${email.toLowerCase()}:${code}`).digest("hex");
-}
-
-function verifyToken(email: string, code: string, token: string): boolean {
-  const expected = signToken(email, code);
-  if (token.length !== expected.length) return false;
-  return crypto.timingSafeEqual(Buffer.from(token), Buffer.from(expected));
 }
 
 app.use(express.json({ limit: "15mb" }));
@@ -247,7 +235,7 @@ const requireAuth = async (req: any, res: any, next: any) => {
   // cota dos provedores e custam moedas). Exceção: repertórios, página pública
   // com limite apertado por IP para visitante.
   const publicRoutes = [
-    "/confirm-email", "/send-confirmation", "/credentials-status",
+    "/credentials-status",
     "/supabase/keep-alive", "/auth-access", "/repertoires",
     "/enem-questions", "/stats", "/beta-request",
     "/contact", "/denuncia", "/password-reset-request",
@@ -2818,53 +2806,60 @@ app.post("/api/send-parental-notice",
 // coincidir com algum profiles.parent_email (ou seja, pelo menos um estudante
 // menor cadastrou aquele email como responsável durante o signup).
 
-/** Checa se este email está autorizado — algum estudante o tem como parent_email. */
-async function parentEmailAutorizado(email: string): Promise<boolean> {
-  if (!supabaseAdmin || !email) return false;
-  const { data, error } = await supabaseAdmin
-    .from("profiles")
-    .select("id", { count: "exact", head: true })
-    .ilike("parent_email", email.toLowerCase().trim())
-    .limit(1);
-  if (error) { console.warn("[parent] check error:", error.message); return false; }
-  // supabaseAdmin.select(..., {head:true,count:'exact'}) retorna data=[] e count no header
-  // Workaround: fazer um select normal pra garantir
-  const { data: rows } = await supabaseAdmin
-    .from("profiles")
-    .select("id")
-    .ilike("parent_email", email.toLowerCase().trim())
-    .limit(1);
-  return !!(rows && rows.length > 0);
+/** Estudantes que indicaram este e-mail como responsável. Comparação EXATA: com
+ *  ilike, "_" vale qualquer letra e um e-mail de curingas casaria com os de outros. */
+async function estudantesDoResponsavel(email: string, columns: string) {
+  return supabaseAdmin.from("profiles").select(columns).eq("parent_email", email.toLowerCase().trim());
 }
 
-// Signup separado para pais
+// Cadastro de responsável. O acesso só existe para quem abre o link enviado ao
+// e-mail: a conta nasce SEM confirmação e com senha aleatória, e a senha é
+// escolhida pelo link. Nenhuma senha enviada aqui é usada (senão alguém poderia
+// criar antes a conta do responsável com uma senha própria).
+// A resposta é sempre a mesma: não revela quais e-mails são de responsáveis.
 app.post("/api/parent/signup",
   distributedRateLimit({ name: "parent-signup", max: 5, windowSec: 3600 }),
-  validateBody(z.object({
-    email: z.string().email(),
-    password: z.string().min(8).max(128),
-  })),
+  validateBody(z.object({ email: z.string().email() })),
   async (req, res) => {
     if (!supabaseAdmin) return res.status(503).json({ error: "Serviço indisponível." });
     const email = req.body.email.toLowerCase().trim();
-    const autorizado = await parentEmailAutorizado(email);
-    if (!autorizado) {
-      return res.status(403).json({
-        error: "Este e-mail não está cadastrado como responsável de nenhum estudante no ApexEnem. Peça ao(à) estudante para cadastrar seu e-mail como responsável legal durante o signup.",
-      });
+    const { data: students, error: findErr } = await estudantesDoResponsavel(email, "id");
+    if (findErr) {
+      console.error("[parent-signup] busca falhou:", findErr.message);
+      return res.status(500).json({ error: "Falha ao criar conta de responsável." });
     }
+    if (!students?.length) return res.json({ ok: true });
+
     const { error } = await supabaseAdmin.auth.admin.createUser({
       email,
-      password: req.body.password,
-      email_confirm: true,
+      password: crypto.randomBytes(32).toString("base64url"),
+      email_confirm: false,
       user_metadata: { role: 'parent', created_at: new Date().toISOString() },
     });
-    if (error) {
-      if (error.message?.includes('already') || error.message?.includes('duplicate')) {
-        return res.status(409).json({ error: "Já existe uma conta com esse e-mail. Faça login." });
-      }
+    // Conta já existente não é erro: o link abaixo serve para redefinir a senha.
+    if (error && !/already|duplicate/i.test(error.message || "")) {
       console.error("[parent-signup] failed:", error.message);
       return res.status(500).json({ error: "Falha ao criar conta de responsável." });
+    }
+
+    const { data: link, error: linkErr } = await supabaseAdmin.auth.admin.generateLink({
+      type: "recovery",
+      email,
+      options: { redirectTo: `${getBaseUrl()}/reset-password` },
+    });
+    const actionLink = link?.properties?.action_link;
+    const panel = `${getBaseUrl()}/controleparental/${encodeURIComponent((students[0] as any).id)}`;
+    const sent = !linkErr && !!actionLink && await sendEmail(email, "Crie sua senha de responsável — ApexEnem", `
+      <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px;background:#f0eeff;border-radius:16px">
+        <h1 style="color:#1b1574;font-size:20px;margin:0 0 12px">Painel do Responsável — ApexEnem</h1>
+        <p style="color:#444;font-size:14px;line-height:1.6">Para confirmar que este e-mail é seu e escolher sua senha, clique no botão:</p>
+        <p style="text-align:center;margin:24px 0"><a href="${escapeHtml(actionLink)}" style="display:inline-block;padding:12px 28px;background:#2563eb;color:#fff;border-radius:12px;text-decoration:none;font-weight:700;font-size:14px">Criar minha senha</a></p>
+        <p style="color:#444;font-size:14px;line-height:1.6">Depois, entre no painel por aqui: <a href="${escapeHtml(panel)}">${escapeHtml(panel)}</a></p>
+        <p style="color:#888;font-size:12px;line-height:1.6;margin-top:20px">Não pediu este acesso? Ignore este e-mail: nenhuma conta fica ativa sem este link.</p>
+      </div>`);
+    if (!sent) {
+      console.error("[parent-signup] e-mail não enviado:", linkErr?.message || "falha no envio");
+      return res.status(503).json({ error: "Não foi possível enviar o e-mail agora. Tente novamente em instantes." });
     }
     return res.json({ ok: true });
   }
@@ -2874,15 +2869,12 @@ app.post("/api/parent/signup",
 app.get("/api/parent/students", async (req, res) => {
   if (!req.user || !req.userEmail) return res.status(401).json({ error: "Autenticação necessária." });
   if (!supabaseAdmin) return res.status(503).json({ error: "Serviço indisponível." });
-  const { data: students, error } = await supabaseAdmin
-    .from("profiles")
-    .select("id, name, birthdate, serie, target_score, last_login_date, longest_streak, is_minor")
-    .ilike("parent_email", req.userEmail);
+  const { data: students, error } = await estudantesDoResponsavel(req.userEmail, "id, name, birthdate, serie, target_score, last_login_date, longest_streak, is_minor");
   if (error) {
     console.error("[parent-students] query failed:", error.message);
     return res.status(500).json({ error: "Erro ao buscar estudantes." });
   }
-  const lista = await Promise.all((students || []).map(async (s) => ({ ...s, created_at: await contaCriadaEm(s.id) })));
+  const lista = await Promise.all((students || []).map(async (s: any) => ({ ...s, created_at: await contaCriadaEm(s.id) })));
   return res.json({ students: lista });
 });
 
@@ -3055,98 +3047,9 @@ app.post("/api/password-reset-request",
   }
 );
 
-app.post("/api/send-confirmation",
-  distributedRateLimit({ name: "send-confirmation", max: 5, windowSec: 3600 }),
-  validateBody(z.object({ email: z.string().email(), code: z.string().min(4).max(12) })), async (req, res) => {
-  const { email, code } = req.body;
-
-  let token: string;
-  try {
-    token = signToken(email, code);
-  } catch (err: any) {
-    console.warn("Failed to sign token:", err.message);
-    return res.status(500).json({ error: "Erro ao gerar token de confirmação" });
-  }
-
-  const confirmLink = `${getBaseUrl()}/api/confirm-email?email=${encodeURIComponent(email)}&code=${encodeURIComponent(code)}&token=${encodeURIComponent(token)}`;
-
-  const html = `
-    <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:32px;background:#f0eeff;border-radius:16px">
-      <h1 style="color:#1b1574;font-size:22px;margin:0 0 12px">Confirmar e-mail — ApexEnem</h1>
-      <p style="color:#444;font-size:14px;line-height:1.6">Use o código abaixo para confirmar seu e-mail e ativar sua conta:</p>
-      <p style="font-size:32px;font-weight:800;letter-spacing:6px;color:#2563eb;text-align:center;margin:24px 0">${escapeHtml(code)}</p>
-      <p style="text-align:center"><a href="${confirmLink}" style="display:inline-block;padding:12px 28px;background:#2563eb;color:#fff;border-radius:12px;text-decoration:none;font-weight:700;font-size:14px">Confirmar e-mail</a></p>
-      <p style="color:#888;font-size:12px;line-height:1.6;margin-top:20px">Se você não criou uma conta no ApexEnem, ignore este e-mail.</p>
-    </div>`;
-
-  const sent = await sendEmail(email, "Seu código de confirmação — ApexEnem", html);
-
-  if (!sent) {
-    console.log(`[SIMULATED] Confirmation code for ${email}: ${code}`);
-    return res.json({ sent: true, simulated: true, token, confirmLink });
-  }
-  return res.json({ sent: true, simulated: false });
-});
-
 function escapeHtml(str: string): string {
   return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
 }
-
-app.get("/api/confirm-email", (req, res) => {
-  const { email, code, token } = req.query;
-
-  if (typeof email !== "string" || typeof code !== "string") {
-    return res.status(400).json({ error: "Email e código são obrigatórios" });
-  }
-
-  const isHtml = req.headers.accept?.includes("text/html");
-
-  if (token && typeof token === "string") {
-    let valid = false;
-    try {
-      valid = verifyToken(email, code, token);
-    } catch {
-      valid = false;
-    }
-    if (valid && isHtml) {
-      const safeEmail = escapeHtml(email);
-      return res.type("html").send(`
-        <!DOCTYPE html>
-        <html lang="pt-BR">
-        <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>E-mail Confirmado - ApexEnem</title>
-        <style>body{font-family:sans-serif;background:#f0eeff;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px}
-        .card{background:#fff;padding:48px 32px;border-radius:24px;box-shadow:0 4px 24px rgba(0,0,0,.08);text-align:center;max-width:400px}
-        .check{width:64px;height:64px;background:#22c55e;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;font-size:32px;color:#fff}
-        h1{font-size:24px;color:#1b1574;margin:0 0 8px} p{color:#666;font-size:14px;line-height:1.6;margin:0 0 24px}
-        .btn{display:inline-block;padding:12px 28px;background:#2563eb;color:#fff;border-radius:12px;text-decoration:none;font-weight:700;font-size:14px}
-        </style></head>
-        <body><div class="card"><div class="check">✓</div>
-        <h1>E-mail Confirmado!</h1><p>Seu e-mail <strong>${safeEmail}</strong> foi verificado com sucesso. Sua conta ApexEnem já está ativa.</p>
-        <a class="btn" href="${getBaseUrl()}">Ir para o ApexEnem</a></div></body></html>
-      `);
-    }
-    if (valid) {
-      return res.json({ confirmed: true });
-    }
-    if (isHtml) {
-      return res.type("html").send(`
-        <!DOCTYPE html>
-        <html lang="pt-BR">
-        <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Código Inválido - ApexEnem</title>
-        <style>body{font-family:sans-serif;background:#f0eeff;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px}
-        .card{background:#fff;padding:48px 32px;border-radius:24px;box-shadow:0 4px 24px rgba(0,0,0,.08);text-align:center;max-width:400px}
-        .x{width:64px;height:64px;background:#ef4444;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;font-size:32px;color:#fff}
-        h1{font-size:24px;color:#1b1574;margin:0 0 8px} p{color:#666;font-size:14px;line-height:1.6;margin:0 0 8px}
-        </style></head>
-        <body><div class="card"><div class="x">✕</div>
-        <h1>Link Inválido</h1><p>Este link de confirmação é inválido ou expirou. Tente copiar o código manualmente no app.</p></div></body></html>
-      `);
-    }
-    return res.status(400).json({ error: "Token inválido ou expirado" });
-  }
-
-  return res.status(400).json({ error: "Token de confirmação não enviado" });
-});
 
 const SUBJECT_MAP: Record<string, string> = {
   Matemática: "matematica",
