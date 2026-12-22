@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import com.apexenem.android.BuildConfig
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.LoadAdError
+import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.ads.RequestConfiguration
 import com.google.android.gms.ads.rewarded.RewardedAd
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -40,8 +42,16 @@ object Wallet {
 
     /** Carrega e exibe um anuncio recompensado; true se o usuario ganhou a recompensa. */
     suspend fun showRewardedAd(activity: Activity): Boolean {
+        // Só liga o AdMob aqui, com a idade já conferida. Sempre sem personalização.
+        MobileAds.setRequestConfiguration(MobileAds.getRequestConfiguration().toBuilder().setTagForUnderAgeOfConsent(
+            if (Account.isAdult) RequestConfiguration.TAG_FOR_UNDER_AGE_OF_CONSENT_FALSE else RequestConfiguration.TAG_FOR_UNDER_AGE_OF_CONSENT_TRUE
+        ).build())
+        runCatching { MobileAds.initialize(activity) {} }
+        val request = AdRequest.Builder()
+            .addNetworkExtrasBundle(com.google.ads.mediation.admob.AdMobAdapter::class.java, android.os.Bundle().apply { putString("npa", "1") })
+            .build()
         val ad = suspendCancellableCoroutine<RewardedAd?> { cont ->
-            RewardedAd.load(activity, BuildConfig.ADMOB_REWARDED_ID, AdRequest.Builder().build(), object : RewardedAdLoadCallback() {
+            RewardedAd.load(activity, BuildConfig.ADMOB_REWARDED_ID, request, object : RewardedAdLoadCallback() {
                 override fun onAdLoaded(ad: RewardedAd) { if (cont.isActive) cont.resume(ad) }
                 override fun onAdFailedToLoad(e: LoadAdError) { if (cont.isActive) cont.resume(null) }
             })

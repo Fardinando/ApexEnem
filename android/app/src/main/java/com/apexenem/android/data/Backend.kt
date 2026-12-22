@@ -133,7 +133,8 @@ object Backend {
      * Se a resposta vier como {pending:true, cura:"..."}, faz polling em /api/ai-task/:cura
      * a cada 2.5s (mesmo intervalo do web) ate status=done. Devolve o objeto final.
      */
-    suspend fun resolveAiTask(first: JsonElement, maxAttempts: Int = 96): JsonElement {
+    suspend fun resolveAiTask(first: JsonElement, maxAttempts: Int = 96,
+                              timeoutMessage: String = "A IA está demorando mais que o normal. Tente novamente em alguns minutos."): JsonElement {
         val obj = first as? JsonObject ?: return first
         val pending = obj["pending"]?.jsonPrimitive?.booleanOrNull == true
         val cura = obj["cura"]?.jsonPrimitive?.contentOrNull
@@ -153,7 +154,7 @@ object Backend {
                 "error" -> throw ApiException(poll["error"]?.jsonPrimitive?.contentOrNull ?: "Falha na geração por IA")
             }
         }
-        throw ApiException("Tempo limite excedido aguardando a IA. Tente novamente.")
+        throw ApiException(timeoutMessage)
     }
 
     // ---------------------------------------------------------------- Supabase REST (RLS)
@@ -193,6 +194,21 @@ object Backend {
     suspend fun authUser(): JsonElement = json.parseToJsonElement(execute({ t ->
         Request.Builder().url("$sbUrl/auth/v1/user").addHeader("apikey", sbKey).addHeader("Authorization", "Bearer ${t ?: sbKey}").get().build()
     }, true))
+
+    /** Desafio + verificação do 2FA (TOTP). Grava a sessão nova, já em nível aal2. */
+    suspend fun mfaVerify(factorId: String, code: String) {
+        suspend fun post(step: String, body: JsonElement) = execute({ t ->
+            Request.Builder().url("$sbUrl/auth/v1/factors/$factorId/$step").addHeader("apikey", sbKey)
+                .addHeader("Authorization", "Bearer ${t ?: sbKey}").post(body.toString().toRequestBody(JSON_MT)).build()
+        }, true)
+        val challenge = json.parseToJsonElement(post("challenge", JsonObject(emptyMap()))).str("id") ?: throw ApiException("Não foi possível iniciar a verificação.")
+        val body = try {
+            post("verify", buildJsonObject { put("challenge_id", challenge); put("code", code) })
+        } catch (e: ApiException) {
+            throw if (e.code in 400..422) ApiException("Código inválido. Tente de novo.", e.code) else e
+        }
+        store.save(ApexApi.json.decodeFromString(ApexApi.AuthSession.serializer(), body))
+    }
 
     /** Upload no Supabase Storage (bucket avatars) e devolve a URL publica. */
     suspend fun storageUpload(bucket: String, path: String, bytes: ByteArray, contentType: String): String {

@@ -10,9 +10,7 @@ object Gamification {
 
     suspend fun awardXp(xp: Int) = runCatching {
         recordActivity()
-        val uid = Backend.userId() ?: return@runCatching
-        val cur = Backend.sbSelect("profiles", "id=eq.$uid&select=total_xp").firstOrNull().int("total_xp") ?: 0
-        Backend.sbPatch("profiles", "id=eq.$uid", buildJsonObject { put("total_xp", cur + xp) })
+        // O servidor limita, soma e grava o total em profiles.total_xp.
         Backend.apiPost("/api/salas/track", buildJsonObject { put("kind", "xp"); put("value", xp) })
     }
 

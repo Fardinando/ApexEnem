@@ -42,7 +42,17 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import android.app.Activity
 import androidx.compose.ui.platform.LocalContext
+import com.apexenem.android.data.Account
 import com.apexenem.android.data.ApexApi
+import com.apexenem.android.data.Backend
+import com.apexenem.android.data.ageFromIso
+import com.apexenem.android.data.birthError
+import com.apexenem.android.data.birthToIso
+import com.apexenem.android.data.str
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.outlined.Place
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import com.apexenem.android.data.HCaptchaHelper
 import com.apexenem.android.data.SessionStore
 import com.apexenem.android.ui.components.Logo
@@ -58,6 +68,17 @@ private val HeroMid   = Color(0xFF3525CD)
 private val HeroEnd   = Color(0xFF712AE2)
 private val HeroAccent = Color(0xFFDAD7FF)
 
+/** Estado e região, iguais a src/data/brazil-locations.ts. */
+private val ESTADOS = listOf(
+    "Acre" to "Norte", "Alagoas" to "Nordeste", "Amapá" to "Norte", "Amazonas" to "Norte",
+    "Bahia" to "Nordeste", "Ceará" to "Nordeste", "Distrito Federal" to "Centro-Oeste", "Espírito Santo" to "Sudeste",
+    "Goiás" to "Centro-Oeste", "Maranhão" to "Nordeste", "Mato Grosso" to "Centro-Oeste", "Mato Grosso do Sul" to "Centro-Oeste",
+    "Minas Gerais" to "Sudeste", "Pará" to "Norte", "Paraíba" to "Nordeste", "Paraná" to "Sul",
+    "Pernambuco" to "Nordeste", "Piauí" to "Nordeste", "Rio de Janeiro" to "Sudeste", "Rio Grande do Norte" to "Nordeste",
+    "Rio Grande do Sul" to "Sul", "Rondônia" to "Norte", "Roraima" to "Norte", "Santa Catarina" to "Sul",
+    "São Paulo" to "Sudeste", "Sergipe" to "Nordeste", "Tocantins" to "Norte",
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginScreen(onEnter: () -> Unit) {
@@ -65,6 +86,12 @@ fun LoginScreen(onEnter: () -> Unit) {
     var email by rememberSaveable { mutableStateOf("") }
     var senha by rememberSaveable { mutableStateOf("") }
     var nome by rememberSaveable { mutableStateOf("") }
+    var birth by rememberSaveable { mutableStateOf("") }
+    var parentEmail by rememberSaveable { mutableStateOf("") }
+    var parentConsent by rememberSaveable { mutableStateOf(false) }
+    var estado by rememberSaveable { mutableStateOf("") }
+    var cidade by rememberSaveable { mutableStateOf("") }
+    var infoMsg by remember { mutableStateOf<String?>(null) }
     var showPassword by rememberSaveable { mutableStateOf(false) }
     var acceptedTerms by rememberSaveable { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
@@ -72,11 +99,25 @@ fun LoginScreen(onEnter: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember { SessionStore(ctx) }
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
 
     var pickedPassword by remember { mutableStateOf<String?>(null) }
 
+    fun forgotPassword() {
+        errorMsg = null; infoMsg = null
+        if (!email.contains("@")) { errorMsg = "Digite seu e-mail acima e toque de novo em Esqueci minha senha."; return }
+        loading = true
+        scope.launch {
+            try {
+                Backend.apiPost("/api/password-reset-request", buildJsonObject { put("email", email.trim().lowercase()) }, authed = false)
+                infoMsg = "Se este e-mail tiver uma conta, o link para criar uma nova senha chega em alguns minutos. Confira também o spam."
+            } catch (e: Exception) { errorMsg = e.message ?: "Não foi possível enviar o link agora." }
+            loading = false
+        }
+    }
+
     fun submit() {
-        errorMsg = null
+        errorMsg = null; infoMsg = null
         if (email.isBlank() || senha.isBlank()) {
             errorMsg = "Preencha e-mail e senha."
             return
@@ -89,8 +130,20 @@ fun LoginScreen(onEnter: () -> Unit) {
             errorMsg = "A senha precisa de pelo menos 8 caracteres."
             return
         }
+        if (!isLogin) {
+            errorMsg = birthError(birth, email, parentEmail, parentConsent)
+                ?: if (nome.isBlank()) "Informe seu nome." else if (estado.isBlank()) "Selecione um estado." else if (cidade.isBlank()) "Informe sua cidade." else null
+            if (errorMsg != null) return
+        }
         loading = true
         scope.launch {
+            if (!isLogin) {
+                val access = runCatching { Backend.apiPost("/api/auth-access", buildJsonObject { put("email", email.trim().lowercase()) }, authed = false) }.getOrNull()
+                if (access.str("restricted") == "true" && access.str("allowed") != "true") {
+                    loading = false; errorMsg = "Este e-mail não está na lista de acesso autorizado. Peça acesso ao Beta pelo site."
+                    return@launch
+                }
+            }
             // Se hCaptcha estiver configurado, pede o token primeiro.
             var captcha: String? = null
             if (HCaptchaHelper.isEnabled) {
@@ -109,7 +162,16 @@ fun LoginScreen(onEnter: () -> Unit) {
                 }
             }
             val result = if (isLogin) ApexApi.signIn(email, senha, captcha)
-            else ApexApi.signUp(email, senha, nome.ifBlank { email.substringBefore("@") }, captcha)
+            else {
+                val iso = birthToIso(birth)!!
+                val minor = ageFromIso(iso)!! < 18
+                // Os mesmos campos do cadastro do site; o banco recusa conta sem data de nascimento.
+                ApexApi.signUp(email, senha, buildJsonObject {
+                    put("name", nome.trim()); put("region", ESTADOS.first { it.first == estado }.second); put("state", estado); put("city", cidade.trim())
+                    put("birthdate", iso); put("is_minor", minor); put("consent_version", Account.CONSENT_VERSION)
+                    if (minor) { put("parent_email", parentEmail.trim().lowercase()); put("parent_consent_at", Account.nowIso()) }
+                }, captcha)
+            }
             loading = false
             when (result) {
                 is ApexApi.Result.Ok -> {
@@ -222,6 +284,7 @@ fun LoginScreen(onEnter: () -> Unit) {
                                 fontSize = 11.sp,
                                 color = ApexColors.Blue600,
                                 fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clickable(enabled = !loading) { forgotPassword() }.padding(vertical = 6.dp),
                             )
                         }
                     }
@@ -237,6 +300,26 @@ fun LoginScreen(onEnter: () -> Unit) {
                     )
 
                     if (!isLogin) {
+                        Spacer(Modifier.height(14.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            BirthFields(birth, { birth = it }, parentEmail, { parentEmail = it }, parentConsent) { parentConsent = it }
+                            Column {
+                                FieldLabel("Estado")
+                                var openUf by remember { mutableStateOf(false) }
+                                Box {
+                                    Text(estado.ifBlank { "Selecione" }, fontSize = 14.sp, color = if (estado.isBlank()) ApexColors.Slate400 else ApexColors.Slate800,
+                                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(ApexColors.Slate50)
+                                            .border(1.dp, ApexColors.Slate200, RoundedCornerShape(12.dp)).clickable { openUf = true }.padding(14.dp))
+                                    DropdownMenu(openUf, { openUf = false }) {
+                                        ESTADOS.forEach { (uf, _) -> DropdownMenuItem({ Text(uf) }, { estado = uf; openUf = false }) }
+                                    }
+                                }
+                            }
+                            Column {
+                                FieldLabel("Cidade")
+                                OutlinedField(value = cidade, onValueChange = { cidade = it }, placeholder = "Sua cidade", leading = Icons.Outlined.Place)
+                            }
+                        }
                         Spacer(Modifier.height(14.dp))
                         Row(
                             Modifier
@@ -259,8 +342,15 @@ fun LoginScreen(onEnter: () -> Unit) {
                                 modifier = Modifier.padding(start = 4.dp, top = 12.dp),
                             )
                         }
+                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            listOf("Ler os Termos" to "termos", "Ler a Privacidade" to "privacidade").forEach { (label, page) ->
+                                Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = ApexColors.Blue600,
+                                    modifier = Modifier.clickable { runCatching { uri.openUri("https://www.apexenem.com.br/$page") } }.padding(vertical = 8.dp))
+                            }
+                        }
                     }
 
+                    infoMsg?.let { Text(it, fontSize = 12.sp, lineHeight = 17.sp, color = ApexColors.Slate600, modifier = Modifier.padding(top = 10.dp)) }
                     errorMsg?.let { msg ->
                         Spacer(Modifier.height(10.dp))
                         Box(

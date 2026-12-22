@@ -99,15 +99,23 @@ fun AppNavHost() {
     }
 
     LaunchedEffect(Unit) { com.apexenem.android.data.Backend.ensureFresh() }
-    LaunchedEffect(session.accessToken) { com.apexenem.android.data.Wallet.refresh() }
-    NotificationPermissionAsk()
-    var showMore by remember { mutableStateOf(false) }
+    val uid = remember(session.accessToken) { session.accessToken?.let { com.apexenem.android.data.Backend.jwtClaim(it, "sub") } }
+    LaunchedEffect(uid) { com.apexenem.android.data.Account.check() }
     val logout: () -> Unit = {
         scope.launch {
             session.accessToken?.let { com.apexenem.android.data.ApexApi.signOut(it) }
+            com.apexenem.android.data.Account.reset()
             store.clear()
         }
     }
+    val account = com.apexenem.android.data.Account.state
+    if (account !is com.apexenem.android.data.AccountState.Ready) {
+        AccountGate(account, session.email ?: "", onLogout = logout)
+        return
+    }
+    LaunchedEffect(session.accessToken) { com.apexenem.android.data.Wallet.refresh() }
+    NotificationPermissionAsk()
+    var showMore by remember { mutableStateOf(false) }
     fun go(route: String) {
         nav.navigate(route) {
             popUpTo(nav.graph.findStartDestination().id) { saveState = true }

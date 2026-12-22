@@ -44,7 +44,7 @@ private val SERIES = listOf(
     "3_medio" to "3º Ano Ensino Médio", "cursinho" to "Pré-Vestibular / Cursinho", "outro" to "Outro perfil de estudante",
 )
 /** Tabelas apagadas por "Reiniciar Conta" (src/lib/supabase.ts). */
-private val RESET_TABLES = listOf("essay_corrections", "simulado_history", "activity_logs")
+private val RESET_TABLES = listOf("essay_corrections", "simulado_history", "activity_logs", "question_responses")
 private val MATERIAS = listOf("Matemática", "Natureza", "Humanas", "Linguagens", "Redação")
 
 private data class Conta(val nome: String, val serie: String?, val meta: Int, val dificeis: List<String>, val avatar: String?)
@@ -386,6 +386,7 @@ private fun ReiniciarDialog(email: String, onClose: (done: Boolean) -> Unit) {
                     runCatching {
                         val uid = Backend.userId() ?: throw Exception("Sessão expirada. Faça login novamente.")
                         RESET_TABLES.forEach { Backend.sbDelete(it, "user_id=eq.$uid") }
+                        Backend.sbDelete("ApexEnem_progress", "email=eq.${java.net.URLEncoder.encode(email.lowercase(), "UTF-8")}")
                     }.onSuccess { onClose(true) }.onFailure { err = it.message }
                     busy = false
                 }
@@ -435,7 +436,7 @@ private val PLANOS = listOf(
     Plano("free", "Free", "Para começar sem pagar nada", 0, Icons.Outlined.LocalFlorist, listOf(
         "Correção de redação por IA" to true, "Questões inéditas com IA" to true, "Simulados com questões reais do ENEM" to true,
         "Plano de estudos adaptativo" to true, "Pesquisa de repertórios" to true, "15 moedas por semana (renovadas toda semana)" to true,
-        "Recarga ilimitada via anúncios (+5 moedas por anúncio)" to true, "Sem anúncios" to false, "IA Professora (planos de aula)" to false, "Vídeos sem limite" to true)),
+        "Recarga com anúncios (+5 moedas por anúncio, até 100 por dia)" to true, "Sem anúncios" to false, "IA Professora (planos de aula)" to false, "Vídeos sem limite" to true)),
     Plano("pro", "PRO", "Sem anúncios e com muito mais IA", 10, Icons.Outlined.RocketLaunch, listOf(
         "Tudo do Free" to true, "Sem anúncios" to true, "600 moedas por mês" to true, "Vídeos sem limite" to true,
         "Ao esgotar a cota, recarga com anúncios (opcional)" to true, "IA Professora (planos de aula)" to false)),

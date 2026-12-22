@@ -126,12 +126,13 @@ private fun AulasIA() {
                     scope.launch {
                         try { lesson = fetchLesson(area); lessonArea = area } catch (e: Exception) { err = e.message }
                         loading = false
+                        com.apexenem.android.data.Wallet.refresh()
                     }
                 }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (loading) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
                     else Icon(Icons.Outlined.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(if (loading) "Gerando..." else "Gerar aula", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(if (loading) "Gerando..." else "Gerar aula (7 moedas)", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 }
             }
             Text(buildAnnotatedString {

@@ -41,7 +41,7 @@ import kotlinx.serialization.json.*
 
 data class SimQ(
     val id: String, val statement: String, val image: String?,
-    val options: List<Triple<String, String, String?>>, val correct: String,
+    val options: List<Triple<String, String, String?>>, val correct: String, val area: String? = null,
 )
 
 private const val MIN_Q = 3
@@ -74,6 +74,7 @@ fun SimuladoScreen() {
     var score by remember { mutableStateOf<Int?>(null) }
     var avgTime by remember { mutableIntStateOf(0) }
     var saved by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     var showFinish by remember { mutableStateOf(false) }
     var showCancel by remember { mutableStateOf(false) }
     // Anti-batota (mesma regra do SimuladosView.tsx): 3 alertas encerram a prova
@@ -101,15 +102,20 @@ fun SimuladoScreen() {
     }
 
     fun save(pct: Int) {
-        if (saved) return
-        saved = true
+        if (saved || saving) return
+        saving = true
         scope.launch {
-            runCatching { saveSimulado(pct, subject) }
-            if (subject in com.apexenem.android.data.Tri.SUBJECTS) com.apexenem.android.data.Tri.save(
-                questions.indices.filter { answers[it] != null }.map { Triple(questions[it].id, answers[it]!! to questions[it].correct, subject) },
-                "simulado", com.apexenem.android.data.Tri.SIMULADO,
-            )
-            com.apexenem.android.data.Gamification.awardXp(com.apexenem.android.data.Gamification.xpForSimulado(pct))
+            // Se não gravar, o botão "Salvar Resultado" continua ali para tentar de novo.
+            if (runCatching { saveSimulado(pct, subject) }.isSuccess) {
+                saved = true
+                com.apexenem.android.data.Tri.save(
+                    questions.indices.filter { answers[it] != null }.map { Triple(questions[it].id, answers[it]!! to questions[it].correct, questions[it].area ?: subject) }
+                        .filter { it.third in com.apexenem.android.data.Tri.SUBJECTS },
+                    "simulado", com.apexenem.android.data.Tri.SIMULADO,
+                )
+                com.apexenem.android.data.Gamification.awardXp(com.apexenem.android.data.Gamification.xpForSimulado(pct))
+            }
+            saving = false
         }
     }
 
@@ -378,6 +384,7 @@ private fun ResultCard(qs: List<SimQ>, answers: Map<Int, String>, subject: Strin
     var showGab by remember { mutableStateOf(false) }
     var expl by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var loadingExpl by remember { mutableStateOf(false) }
+    var explErr by remember { mutableStateOf<String?>(null) }
     WebCard(padding = 24.dp, gap = 32.dp) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(Modifier.clip(CircleShape).background(if (ApexColors.isDarkNow) Color(0x73172554) else Color(0xFFEFF6FF)).padding(16.dp)) {
@@ -399,9 +406,20 @@ private fun ResultCard(qs: List<SimQ>, answers: Map<Int, String>, subject: Strin
                 Text("Gabarito e Resolução", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = W.title, modifier = Modifier.weight(1f))
                 WebOutlineButton(if (showGab) "Esconder Gabarito" else "Ver Gabarito Detalhado", color = W.link) {
                     showGab = !showGab
-                    if (showGab && expl.isEmpty() && !loadingExpl) { loadingExpl = true; scope.launch { expl = runCatching { fetchExplanations(qs) }.getOrDefault(emptyMap()); loadingExpl = false } }
                 }
             }
+            // Explicações custam moedas: só quando o aluno pede. O simulado tem no máximo 15 questões, um pedido cobre todas.
+            val missing = qs.filter { it.id !in expl }
+            if (showGab && missing.isNotEmpty()) WebPrimaryButton(if (loadingExpl) "Gerando explicações…" else "Explicar ${missing.size} questões com IA (3 moedas)",
+                enabled = !loadingExpl, uppercase = false) {
+                loadingExpl = true; explErr = null
+                scope.launch {
+                    try { expl = expl + fetchExplanations(missing) } catch (e: Exception) { explErr = e.message ?: "Não foi possível gerar as explicações agora." }
+                    loadingExpl = false
+                    com.apexenem.android.data.Wallet.refresh()
+                }
+            }
+            explErr?.let { Text(it, fontSize = 12.sp, color = W.red) }
             if (showGab) qs.forEachIndexed { i, q ->
                 val ok = answers[i] == q.correct
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (ApexColors.isDarkNow) Color(0x0DF8FAFC) else Color(0x80F8FAFC))
@@ -420,8 +438,7 @@ private fun ResultCard(qs: List<SimQ>, answers: Map<Int, String>, subject: Strin
                             Icon(Icons.Outlined.MenuBook, null, tint = W.blue, modifier = Modifier.size(14.dp)); Spacer(Modifier.width(6.dp))
                             Text("Resposta Correta: ${q.correct}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = W.body)
                         }
-                        Text(expl[q.id] ?: if (loadingExpl) "Gerando explicação com IA..." else "Explicação não disponível.", fontSize = 11.sp, lineHeight = 17.sp,
-                            color = if (expl[q.id] != null) W.body else W.faint, fontStyle = if (expl[q.id] != null) FontStyle.Normal else FontStyle.Italic)
+                        expl[q.id]?.let { Text(it, fontSize = 11.sp, lineHeight = 17.sp, color = W.body) }
                     }
                 }
             }
@@ -481,7 +498,7 @@ private suspend fun fetchQuestions(subject: String, count: Int): List<SimQ> {
         SimQ(
             id = q.str("id") ?: "", statement = q.str("statement") ?: "", image = q.str("image"),
             options = q.arr("options").map { o -> Triple(o.str("letter") ?: "?", o.str("text") ?: "", o.str("image")) },
-            correct = q.str("correctAnswer") ?: "",
+            correct = q.str("correctAnswer") ?: "", area = q.str("area"),
         )
     }
 }
@@ -496,7 +513,7 @@ private suspend fun fetchExplanations(qs: List<SimQ>): Map<String, String> {
             }
         }))
     }
-    val r = Backend.resolveAiTask(Backend.apiPost("/api/simulado-explanation", body), maxAttempts = 60)
+    val r = Backend.resolveAiTask(Backend.apiPost("/api/simulado-explanation", body))
     val obj = if (r is JsonPrimitive) Backend.json.parseToJsonElement(r.content) else r
     val ex = (obj as? JsonObject)?.get("explanations") as? JsonObject ?: return emptyMap()
     return ex.mapValues { (it.value as? JsonPrimitive)?.content ?: "" }
@@ -509,11 +526,11 @@ private suspend fun saveSimulado(scorePercent: Int, subject: String) {
     Backend.sbInsert("simulado_history", buildJsonObject {
         put("user_id", uid); put("scorePercent", scorePercent); put("date", date); put("subject", subject)
     })
-    Backend.sbInsert("activity_logs", buildJsonObject {
+    runCatching { Backend.sbInsert("activity_logs", buildJsonObject {
         put("id", "act-${System.currentTimeMillis()}"); put("user_id", uid); put("type", "simulado")
         put("title", "Simulado Finalizado"); put("description", "Matéria: $subject. Acerto: $scorePercent%.")
         put("timeAgo", "Agora mesmo"); put("date", java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date()))
-    }, upsertOn = "id")
+    }, upsertOn = "id") }
 }
 
 private const val BLOCK_THRESHOLD = 3

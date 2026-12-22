@@ -89,12 +89,12 @@ object ApexApi {
         }.getOrElse { Result.Err(it.message ?: "Erro de rede") }
     }
 
-    suspend fun signUp(email: String, password: String, name: String, captchaToken: String? = null): Result<AuthSession> = withContext(Dispatchers.IO) {
+    suspend fun signUp(email: String, password: String, profile: JsonObject, captchaToken: String? = null): Result<AuthSession> = withContext(Dispatchers.IO) {
         if (!isConfigured) return@withContext Result.Err("Supabase nao configurado (local.properties)")
         val body = buildJsonObject {
             put("email", email.trim())
             put("password", password)
-            put("data", buildJsonObject { put("name", name) })
+            put("data", profile)
             if (!captchaToken.isNullOrBlank()) {
                 put("gotrue_meta_security", buildJsonObject { put("captcha_token", captchaToken) })
             }
