@@ -54,7 +54,7 @@ export default function DenunciarPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ categoria, descricao, url: urlConteudo, contato }),
       });
-      if (!r.ok && r.status !== 404) {
+      if (!r.ok) {
         setErro('Não conseguimos registrar a denúncia agora. Envie um e-mail para apexenem@gmail.com descrevendo o ocorrido.');
         return;
       }

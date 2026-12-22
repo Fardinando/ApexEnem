@@ -37,10 +37,12 @@ export const MONTHLY_COINS: Record<PlanId, number> = {
  */
 export const COIN_COSTS = {
   essayCorrection: 13, // correção pesada, tokens altos (prompt completo da cartilha + redação)
-  aiQuestion: 3,       // gera 1 questão estilo ENEM
+  aiQuestion: 3,       // 3 questões estilo ENEM (1 moeda cada)
   studyPlan: 7,        // plano de estudo adaptativo
   teacherPlan: 11,     // plano de aula completo do Professor IA
   lesson: 7,           // aula gerada por IA (texto completo)
+  practice: 3,         // questões ou prática guiada do Aprendizado
+  explanation: 3,      // explicações do simulado (até 15 questões)
   repertoires: 5,      // pesquisa de repertórios para redação
   chat: 2,             // dúvida curta com o Cabrito
 } as const;
@@ -88,7 +90,7 @@ export const PLANS: PlanDef[] = [
       { label: 'Plano de estudos adaptativo', included: true },
       { label: 'Pesquisa de repertórios', included: true },
       { label: `${WEEKLY_RESET_COINS} moedas por semana (renovadas toda semana)`, included: true },
-      { label: `Recarga ilimitada via anúncios (+${REWARDED_COINS} moedas por anúncio)`, included: true },
+      { label: `Recarga com anúncios (+${REWARDED_COINS} moedas por anúncio, até 100 por dia)`, included: true },
       { label: 'Sem anúncios', included: false },
       { label: 'IA Professora (planos de aula)', included: false },
       { label: 'Vídeos sem limite', included: true },

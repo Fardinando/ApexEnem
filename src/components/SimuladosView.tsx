@@ -27,6 +27,10 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { renderToString } from 'katex';
+import CoinGateModal from './CoinGateModal';
+import { useCoinGate } from '../lib/useCoinGate';
+import { getFeatureCost } from '../lib/coins';
+import { requestAi } from '../lib/aiTask';
 import { SimuladoConfig, SimuladoQuestion, SimuladoState, WrongAnswer, QuestionMeta, TriProfile, QuestionResponse } from '../types';
 import AdPlaceholder from './AdPlaceholder';
 import RewardAdOverlay, { shouldShowRewardAd, incrementRewardCounter } from './RewardAdOverlay';
@@ -59,31 +63,6 @@ const SUBJECT_LABELS: Record<SubjectOption, string> = {
 };
 
 const SUBJECT_OPTIONS: SubjectOption[] = ['Recomendado', 'Matemática', 'Natureza', 'Humanas', 'Linguagens', 'Geral'];
-
-const DISCIPLINE_TO_API: Record<string, string> = {
-  'Matemática': 'matematica',
-  'Natureza': 'ciencias-natureza',
-  'Humanas': 'ciencias-humanas',
-  'Linguagens': 'linguagens',
-};
-
-const API_TO_DISCIPLINE_DISPLAY: Record<string, string> = {
-  'matematica': 'Matemática',
-  'ciencias-natureza': 'Ciências da Natureza',
-  'ciencias-humanas': 'Ciências Humanas',
-  'linguagens': 'Linguagens e Códigos',
-};
-
-const shuffleArray = <T,>(array: T[]): T[] => {
-  const copy = [...array];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    const temp = copy[i];
-    copy[i] = copy[j];
-    copy[j] = temp;
-  }
-  return copy;
-};
 
 function resolveRecommendedSubject(wrongAnswers?: WrongAnswer[]): SimuladoConfig['subject'] {
   if (!wrongAnswers || wrongAnswers.length === 0) return 'Matemática';
@@ -204,6 +183,7 @@ async function fetchENEMQuestions(subject: SubjectOption, count: number): Promis
   }
   return questions.map((q: any) => ({
     id: q.id,
+    area: q.area || (apiSubject !== 'Geral' ? apiSubject : undefined),
     statement: q.statement || 'Enunciado não disponível.',
     options: (q.options || []).map((alt: any) => ({
       letter: alt.letter as 'A' | 'B' | 'C' | 'D' | 'E',
@@ -237,12 +217,11 @@ export default function SimuladosView({ onSaveSimuladoResult, onWrongAnswer, acc
   const [aiExplanations, setAiExplanations] = useState<Record<string, string>>({});
   const [loadingExplanations, setLoadingExplanations] = useState(false);
   const warningTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const heartbeatRef = useRef<NodeJS.Timeout | null>(null);
-  const wasHiddenRef = useRef(false);
 
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const [timerExpired, setTimerExpired] = useState(false);
-  const questionDisciplinesRef = useRef<Map<string, string>>(new Map());
+  const coinGate = useCoinGate();
+  const [explanationError, setExplanationError] = useState<string | null>(null);
 
   const resolvedRecommended = resolveRecommendedSubject(wrongAnswers);
   const effectiveSubject = selectedSubject === 'Recomendado' ? resolvedRecommended : selectedSubject;
@@ -269,39 +248,35 @@ export default function SimuladosView({ onSaveSimuladoResult, onWrongAnswer, acc
     return () => { if (timerRef.current) clearInterval(timerRef.current); };
   }, [simulado?.isActive]);
 
-  useEffect(() => {
-    if (timerExpired && simulado && !simulado.isActive && simulado.scorePercent !== undefined && !resultsSaved) {
-      setTimerExpired(false);
-      setResultsSaved(true);
-      onSaveSimuladoResult(simulado.scorePercent, simulado.config.subject);
-      if (onWrongAnswer && simulado.config.subject !== 'Geral') {
-        simulado.questions.forEach(q => {
-          if (q.userAnswer && q.userAnswer !== q.correctAnswer) {
-            const discipline = questionDisciplinesRef.current.get(q.id);
-            onWrongAnswer(simulado.config.subject, 'simulado', {
-              statement: q.statement || '',
-              topic: discipline ? API_TO_DISCIPLINE_DISPLAY[discipline] : undefined,
-            });
-          }
-        });
-      }
+  /** Salva a nota, os erros (na área certa de cada questão) e as respostas. */
+  const recordResults = (sim: SimuladoState, scorePercent: number) => {
+    if (resultsSaved) return;
+    setResultsSaved(true);
+    onSaveSimuladoResult(scorePercent, sim.config.subject);
+    const areaOf = (q: SimuladoQuestion) => q.area || sim.config.subject;
+    const answered = sim.questions.filter(q => q.userAnswer);
+    for (const q of answered) {
+      if (q.userAnswer !== q.correctAnswer) onWrongAnswer?.(areaOf(q), 'simulado', { statement: q.statement || '' });
+    }
+    onSaveResponses?.(answered.map(q => ({
+      id: generateQuestionId('simulado', q.statement || ''),
+      userId: '',
+      questionId: q.id,
+      selectedAnswer: q.userAnswer || '',
+      correctAnswer: q.correctAnswer,
+      isCorrect: q.userAnswer === q.correctAnswer,
+      subject: areaOf(q),
+      source: 'simulado' as const,
+      itemParams: getParamsForQuestion('simulado'),
+      responseTimeMs: undefined,
+      createdAt: Date.now(),
+    })));
+  };
 
-      const timerResponses: QuestionResponse[] = simulado.questions
-        .filter(q => q.userAnswer)
-        .map(q => ({
-          id: generateQuestionId('simulado', q.statement || ''),
-          userId: '',
-          questionId: q.id,
-          selectedAnswer: q.userAnswer || '',
-          correctAnswer: q.correctAnswer,
-          isCorrect: q.userAnswer === q.correctAnswer,
-          subject: simulado.config.subject !== 'Geral' ? simulado.config.subject : (questionDisciplinesRef.current.get(q.id) ? API_TO_DISCIPLINE_DISPLAY[questionDisciplinesRef.current.get(q.id)!] : 'Matemática'),
-          source: 'simulado' as const,
-          itemParams: getParamsForQuestion('simulado'),
-          responseTimeMs: undefined,
-          createdAt: Date.now(),
-        }));
-      onSaveResponses?.(timerResponses);
+  useEffect(() => {
+    if (timerExpired && simulado && !simulado.isActive && simulado.scorePercent !== undefined) {
+      setTimerExpired(false);
+      recordResults(simulado, simulado.scorePercent);
     }
   }, [timerExpired]);
 
@@ -324,25 +299,23 @@ export default function SimuladosView({ onSaveSimuladoResult, onWrongAnswer, acc
   useEffect(() => {
     if (!simulado?.isActive) return;
 
-    let lastHiddenAt = 0;
-
+    // Cada saída da prova vale UM alerta. O navegador dispara "blur" e "hidden"
+    // na mesma troca de aba; contar os dois (e a volta) bloqueava na primeira.
+    let away = false;
+    const leave = () => {
+      if (away) return;
+      away = true;
+      triggerWarning('Saiu da prova (trocou de aba ou de janela)');
+    };
     const handleVisibility = () => {
-      if (document.visibilityState === 'hidden') {
-        lastHiddenAt = Date.now();
-        wasHiddenRef.current = true;
-        triggerWarning('Trocou de aba ou janela (aba ficou oculta)');
-      } else if (wasHiddenRef.current) {
-        wasHiddenRef.current = false;
-        const duration = Math.round((Date.now() - lastHiddenAt) / 1000);
-        if (duration > 0) {
-          triggerWarning(`Voltou após ${duration}s fora da prova`);
-        }
-      }
+      if (document.hidden) leave();
+      else if (document.hasFocus()) away = false;
     };
-
     const handleWindowBlur = () => {
-      triggerWarning('Janela do navegador perdeu foco (provável troca de aba ou aba em grupo)');
+      // Clicar num quadro dentro da própria página não é sair da prova.
+      if (document.activeElement?.tagName !== 'IFRAME') leave();
     };
+    const handleWindowFocus = () => { away = false; };
 
     const handleCopy = (e: ClipboardEvent) => { e.preventDefault(); triggerWarning('Tentou copiar conteúdo da prova'); };
     const handlePaste = (e: ClipboardEvent) => { e.preventDefault(); triggerWarning('Tentou colar conteúdo na prova'); };
@@ -362,21 +335,9 @@ export default function SimuladosView({ onSaveSimuladoResult, onWrongAnswer, acc
       }
     };
 
-    // Heartbeat: check if page became hidden without firing visibilitychange (tab groups)
-    heartbeatRef.current = setInterval(() => {
-      if (document.hidden && simulado.isActive) {
-        if (!wasHiddenRef.current) {
-          wasHiddenRef.current = true;
-          lastHiddenAt = Date.now();
-          triggerWarning('Aba oculta detectada via heartbeat (possível aba em grupo)');
-        }
-      } else {
-        wasHiddenRef.current = false;
-      }
-    }, 1500);
-
     document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener('blur', handleWindowBlur);
+    window.addEventListener('focus', handleWindowFocus);
     document.addEventListener('copy', handleCopy);
     document.addEventListener('paste', handlePaste);
     document.addEventListener('keydown', handleKeyDown);
@@ -384,67 +345,43 @@ export default function SimuladosView({ onSaveSimuladoResult, onWrongAnswer, acc
     return () => {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('blur', handleWindowBlur);
+      window.removeEventListener('focus', handleWindowFocus);
       document.removeEventListener('copy', handleCopy);
       document.removeEventListener('paste', handlePaste);
       document.removeEventListener('keydown', handleKeyDown);
       if (warningTimerRef.current) clearTimeout(warningTimerRef.current);
-      if (heartbeatRef.current) clearInterval(heartbeatRef.current);
     };
   }, [simulado?.isActive, triggerWarning]);
 
-  useEffect(() => {
-    if (!showGabarito || !simulado?.questions || simulado.questions.length === 0) return;
-    const unanswered = simulado.questions.filter(q => !aiExplanations[q.id]);
-    if (unanswered.length === 0) return;
+  // Explicações por IA custam moedas: só quando o aluno pede. Até 15 por vez, erros primeiro.
+  const missingExplanations = (simulado?.questions || []).filter(q => !aiExplanations[q.id]);
+  const handleExplain = async () => {
+    const batch = [...missingExplanations]
+      .sort((a, b) => Number(a.userAnswer === a.correctAnswer) - Number(b.userAnswer === b.correctAnswer))
+      .slice(0, 15);
+    if (batch.length === 0 || !coinGate.trySpend('explanation')) return;
     setLoadingExplanations(true);
-    fetch('/api/simulado-explanation', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        questions: simulado.questions.map(q => ({
+    setExplanationError(null);
+    try {
+      const { result } = await requestAi('/api/simulado-explanation', {
+        questions: batch.map(q => ({
           id: q.id,
           statement: q.statement,
-          options: q.options,
+          options: q.options.map(o => ({ letter: o.letter, text: o.text })),
           correctAnswer: q.correctAnswer,
         })),
-      }),
-    })
-      .then(r => r.json())
-      .then(async data => {
-        if (data.pending && data.cura) {
-          let attempts = 0;
-          const maxAttempts = 60;
-          while (attempts < maxAttempts) {
-            await new Promise(r => setTimeout(r, 2500));
-            attempts++;
-            try {
-              const pollRes = await fetch(`/api/ai-task/${data.cura}`);
-              if (!pollRes.ok) continue;
-              const pollData = await pollRes.json();
-              if (pollData.status === 'done' && pollData.result) {
-                const result = typeof pollData.result === 'string'
-                  ? (() => { try { return JSON.parse(pollData.result); } catch { return null; } })()
-                  : pollData.result;
-                if (result?.explanations) {
-                  setAiExplanations(prev => ({ ...prev, ...result.explanations }));
-                }
-                break;
-              }
-              if (pollData.status === 'error') break;
-            } catch {}
-          }
-        } else if (data.explanations) {
-          setAiExplanations(prev => ({ ...prev, ...data.explanations }));
-        }
-      })
-      .catch(() => {})
-      .finally(() => setLoadingExplanations(false));
-  }, [showGabarito, simulado?.questions]);
+      });
+      setAiExplanations(prev => ({ ...prev, ...result.explanations }));
+    } catch (err: any) {
+      setExplanationError(err?.message || 'Não foi possível gerar as explicações agora.');
+    } finally {
+      setLoadingExplanations(false);
+    }
+  };
 
   const handleStartSimulado = async () => {
     setLoadingQuestions(true);
     setLoadingError(null);
-    questionDisciplinesRef.current.clear();
 
     try {
       const questions = await fetchENEMQuestions(effectiveSubject, questionCount);
@@ -522,58 +459,23 @@ export default function SimuladosView({ onSaveSimuladoResult, onWrongAnswer, acc
     if (timerRef.current) clearInterval(timerRef.current);
     const results = calculateResults(simulado.questions, simulado.timeLeft);
     setSimulado({ ...simulado, isActive: false, ...results });
-    if (!resultsSaved) {
-      setResultsSaved(true);
-      onSaveSimuladoResult(results.scorePercent, simulado.config.subject);
-    }
-    if (onWrongAnswer && simulado.config.subject !== 'Geral') {
-      simulado.questions.forEach(q => {
-        if (q.userAnswer && q.userAnswer !== q.correctAnswer) {
-          const discipline = questionDisciplinesRef.current.get(q.id);
-          onWrongAnswer(simulado.config.subject, 'simulado', {
-            statement: q.statement || '',
-            topic: discipline ? API_TO_DISCIPLINE_DISPLAY[discipline] : undefined,
-          });
-        }
-      });
-    }
-
-    const responses: QuestionResponse[] = simulado.questions
-      .filter(q => q.userAnswer)
-      .map(q => ({
-        id: generateQuestionId('simulado', q.statement || ''),
-        userId: '',
-        questionId: q.id,
-        selectedAnswer: q.userAnswer || '',
-        correctAnswer: q.correctAnswer,
-        isCorrect: q.userAnswer === q.correctAnswer,
-        subject: simulado.config.subject !== 'Geral' ? simulado.config.subject : (questionDisciplinesRef.current.get(q.id) ? API_TO_DISCIPLINE_DISPLAY[questionDisciplinesRef.current.get(q.id)!] : 'Matemática'),
-        source: 'simulado' as const,
-        itemParams: getParamsForQuestion('simulado'),
-        responseTimeMs: undefined,
-        createdAt: Date.now(),
-      }));
-    onSaveResponses?.(responses);
+    recordResults(simulado, results.scorePercent);
   };
 
   const handleConfirmCancelExam = () => {
     setShowCancelModal(false);
     setSimulado(null);
-    questionDisciplinesRef.current.clear();
   };
 
   const handleBlockedDismiss = () => {
     setShowBlockedModal(false);
     if (timerRef.current) clearInterval(timerRef.current);
     setSimulado(null);
-    questionDisciplinesRef.current.clear();
     setViolationReasons([]);
   };
 
   const handleSaveResult = () => {
-    if (!simulado || resultsSaved) return;
-    setResultsSaved(true);
-    onSaveSimuladoResult(simulado.scorePercent ?? 0, simulado.config.subject);
+    if (simulado) recordResults(simulado, simulado.scorePercent ?? 0);
   };
 
   const formatTime = (seconds: number) => {
@@ -598,8 +500,8 @@ export default function SimuladosView({ onSaveSimuladoResult, onWrongAnswer, acc
     if (!simulado || simulado.isActive) return [];
     const map: Record<string, { total: number; correct: number; label: string }> = {};
     for (const q of simulado.questions) {
-      const disc = questionDisciplinesRef.current.get(q.id) || 'Geral';
-      const label = API_TO_DISCIPLINE_DISPLAY[disc] || disc;
+      const disc = q.area || 'Geral';
+      const label = SUBJECT_LABELS[disc as SubjectOption] || disc;
       if (!map[disc]) map[disc] = { total: 0, correct: 0, label };
       map[disc].total++;
       if (q.userAnswer === q.correctAnswer) map[disc].correct++;
@@ -612,6 +514,7 @@ export default function SimuladosView({ onSaveSimuladoResult, onWrongAnswer, acc
 
   return (
     <>
+      <CoinGateModal open={!!coinGate.gate} cost={coinGate.gate?.cost ?? 0} feature="explicações do simulado" onClose={coinGate.closeGate} />
       <div id="simulados-wrapper" className="space-y-6 animate-fade-in">
 
         <div className="border-b border-slate-200 dark:border-slate-800 pb-5">
@@ -1049,6 +952,12 @@ export default function SimuladosView({ onSaveSimuladoResult, onWrongAnswer, acc
 
               {showGabarito && (
                 <div className="space-y-4 animate-slide-up" id="review-gabarito-list">
+                  {missingExplanations.length > 0 && (
+                    <button type="button" onClick={handleExplain} disabled={loadingExplanations} className="w-full py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white rounded-xl text-xs font-bold transition cursor-pointer">
+                      {loadingExplanations ? 'Gerando explicações…' : `Explicar ${Math.min(15, missingExplanations.length)} questões com IA (${getFeatureCost('explanation')} moedas)`}
+                    </button>
+                  )}
+                  {explanationError && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{explanationError}</p>}
                   {simulado.questions.map((q, idx) => {
                     const isCorrect = q.userAnswer === q.correctAnswer;
                     return (
@@ -1088,14 +997,7 @@ export default function SimuladosView({ onSaveSimuladoResult, onWrongAnswer, acc
                           </p>
                           {aiExplanations[q.id] ? (
                             <p className="text-slate-600 dark:text-slate-300 whitespace-pre-line">{aiExplanations[q.id]}</p>
-                          ) : loadingExplanations ? (
-                            <p className="text-slate-400 dark:text-slate-500 italic flex items-center gap-1.5">
-                              <span className="inline-block w-3 h-3 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
-                              Gerando explicação com IA...
-                            </p>
-                          ) : (
-                            <p className="text-slate-400 dark:text-slate-500 italic">Explicação não disponível.</p>
-                          )}
+                          ) : null}
                         </div>
                       </div>
                     );
@@ -1120,7 +1022,7 @@ export default function SimuladosView({ onSaveSimuladoResult, onWrongAnswer, acc
               </button>
               <button
                 type="button"
-                onClick={() => { setSimulado(null); questionDisciplinesRef.current.clear(); }}
+                onClick={() => setSimulado(null)}
                 className="px-6 py-3 border border-slate-200 dark:border-slate-850 hover:bg-slate-50 text-slate-500 hover:text-slate-800 dark:hover:text-white dark:border-slate-800 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
               >
                 <RotateCcw className="h-4 w-4" />

@@ -528,7 +528,7 @@ export default function LandingPage({ onStart, onSignup }: { onStart: () => void
               <div className="p-3 md:p-4 rounded-2xl bg-gradient-to-br from-blue-600 to-purple-600 text-white border border-blue-500 shadow-lg shadow-blue-500/20">
                 <p className="text-[10px] md:text-xs font-mono uppercase tracking-wider text-white/80 mb-1">ApexEnem</p>
                 <p className="text-sm md:text-lg font-extrabold">R$ 0</p>
-                <p className="text-[10px] md:text-xs text-white/80">ilimitado</p>
+                <p className="text-[10px] md:text-xs text-white/80">com moedas grátis</p>
               </div>
             </div>
           </motion.div>
@@ -1004,7 +1004,7 @@ export default function LandingPage({ onStart, onSignup }: { onStart: () => void
               É gratuito mesmo? Qual a pegadinha? <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
             </summary>
             <p className="mt-3 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-              É. Correção de redação, simulado, questões por IA e repertórios ficam gratuitos usando moedas que você ganha diariamente, respondendo questões ou vendo um anúncio opcional. Sem cartão no cadastro. Existe um plano pago com moedas ilimitadas, mas ele é opcional — e a maioria dos alunos nunca precisa dele.
+              É. Correção de redação, simulado, questões por IA e repertórios ficam gratuitos usando moedas: você recebe 15 por semana e pode ganhar mais vendo anúncios opcionais. Sem cartão no cadastro. Existem planos pagos com mais moedas por mês, e eles são opcionais.
             </p>
           </details>
           <details className="group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1e293b]/40 p-5">
@@ -1040,7 +1040,7 @@ export default function LandingPage({ onStart, onSignup }: { onStart: () => void
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 max-w-2xl mx-auto mb-10 text-left">
               {[
                 { t: 'Sem cartão', d: 'nenhum dado de pagamento' },
-                { t: 'Sem limite', d: 'correção ilimitada' },
+                { t: 'Toda semana', d: 'moedas grátis renovadas' },
                 { t: '2 cliques', d: 'apaga a conta quando quiser' },
                 { t: 'LGPD', d: 'direito ao esquecimento' },
               ].map((item) => (

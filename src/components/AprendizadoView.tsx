@@ -50,6 +50,10 @@ import type {
 import { INITIAL_CHAPTERS, CHAPTER_EXERCISES } from '../data/learning-exercises';
 import { SUBJECT_TOPICS, getSubjectTopics, type SubjectTopic } from '../data/learning-topics';
 import { CURRICULUM, getSubjectCurriculum } from '../data/curriculum';
+import CoinGateModal from './CoinGateModal';
+import { useCoinGate } from '../lib/useCoinGate';
+import { getFeatureCost } from '../lib/coins';
+import { requestAi } from '../lib/aiTask';
 import { saveLearningProgress, fetchLearningProgress } from '../lib/supabase';
 import { computeTopicDifficulty } from '../lib/gamification';
 import { getParamsForQuestion, generateQuestionId } from '../lib/tri-params';
@@ -387,233 +391,64 @@ export default function AprendizadoView({
   const [lessonError, setLessonError] = useState(false);
   const [questoesError, setQuestoesError] = useState(false);
 
-  const fetchLessonCycle = async (cat: CategoryCard, topicIdx: number, topicTitle?: string, retry = 0) => {
+  const coinGate = useCoinGate();
+  const weakList = () => (wrongAnswers || []).map(w => w.topic || w.method || w.subject).filter(Boolean).slice(0, 10);
+
+  // Quem chama já cobrou (coinGate.trySpend); se a IA falhar, o servidor devolve.
+  const fetchLessonCycle = async (cat: CategoryCard, topicIdx: number, topicTitle?: string) => {
     setLoadingLesson(true);
     setAiLessonCycle(null);
     setLessonError(false);
     try {
-      const wrongSubjects = (wrongAnswers || []).map(w => w.topic || w.method || w.subject);
-      const body: Record<string, unknown> = { area: cat.area, level: 5, weakTopics: wrongSubjects, topicIndex: topicIdx };
-      if (topicTitle) body.topic = topicTitle;
-      const resp = await fetch('/api/lesson-v2', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+      const { result } = await requestAi<LessonCycle>('/api/lesson-v2', {
+        area: cat.area, level: 5, weakTopics: weakList(), topicIndex: topicIdx, ...(topicTitle ? { topic: topicTitle } : {}),
       });
-      if (!resp.ok) {
-        if (retry < 2) {
-          await new Promise(r => setTimeout(r, 2000));
-          setLoadingLesson(false);
-          return fetchLessonCycle(cat, topicIdx, topicTitle, retry + 1);
-        }
-        setLessonError(true);
-        setLoadingLesson(false);
-        return;
-      }
-      const data = await resp.json();
-
-      // Handle async AI processing
-      let finalData = data;
-      if (data.pending && data.cura) {
-        let attempts = 0;
-        const maxAttempts = 60;
-        while (attempts < maxAttempts) {
-          await new Promise(r => setTimeout(r, 2500));
-          attempts++;
-          try {
-            const pollRes = await fetch(`/api/ai-task/${data.cura}`);
-            if (!pollRes.ok) continue;
-            const pollData = await pollRes.json();
-            if (pollData.status === 'done' && pollData.result) {
-              finalData = typeof pollData.result === 'string'
-                ? (() => { try { return JSON.parse(pollData.result); } catch { return null; } })()
-                : pollData.result;
-              break;
-            }
-            if (pollData.status === 'error') throw new Error(pollData.error || 'Falha na IA');
-          } catch (e: any) {
-            if (e?.message?.includes('Falha na IA')) throw e;
-          }
-        }
-      }
-
-      if (finalData && finalData.title && Array.isArray(finalData.cycles) && finalData.cycles.length >= 4) {
-        setAiLessonCycle(finalData);
-      } else {
-        if (retry < 2) {
-          await new Promise(r => setTimeout(r, 2000));
-          setLoadingLesson(false);
-          return fetchLessonCycle(cat, topicIdx, topicTitle, retry + 1);
-        }
-        setLessonError(true);
-      }
+      setAiLessonCycle(result);
     } catch {
-      if (retry < 2) {
-        await new Promise(r => setTimeout(r, 2000));
-        setLoadingLesson(false);
-        return fetchLessonCycle(cat, topicIdx, topicTitle, retry + 1);
-      }
       setLessonError(true);
     }
     setLoadingLesson(false);
   };
 
-  const fetchQuestoesAI = async (area: string, topic?: string, retry = 0) => {
+  const fetchQuestoesAI = async (area: string, topic?: string) => {
     setLoadingQuestions(true);
     setAiQuestoes([]);
     setQuestoesError(false);
     try {
-      const wrongSubjects = (wrongAnswers || []).map(w => w.topic || w.method || w.subject);
-      const body: Record<string, unknown> = { area, count: 3, weakTopics: wrongSubjects };
-      if (topic) body.topic = topic;
-      const resp = await fetch('/api/questoes-ai', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      if (!resp.ok) {
-        if (retry < 2) {
-          await new Promise(r => setTimeout(r, 2000));
-          setLoadingQuestions(false);
-          return fetchQuestoesAI(area, topic, retry + 1);
-        }
-        setQuestoesError(true);
-        setLoadingQuestions(false);
-        return;
-      }
-      const data = await resp.json();
-
-      // Handle async AI processing
-      let finalData = data;
-      if (data.pending && data.cura) {
-        let attempts = 0;
-        const maxAttempts = 60;
-        while (attempts < maxAttempts) {
-          await new Promise(r => setTimeout(r, 2500));
-          attempts++;
-          try {
-            const pollRes = await fetch(`/api/ai-task/${data.cura}`);
-            if (!pollRes.ok) continue;
-            const pollData = await pollRes.json();
-            if (pollData.status === 'done' && pollData.result) {
-              finalData = typeof pollData.result === 'string'
-                ? (() => { try { return JSON.parse(pollData.result); } catch { return null; } })()
-                : pollData.result;
-              break;
-            }
-            if (pollData.status === 'error') throw new Error(pollData.error || 'Falha na IA');
-          } catch (e: any) {
-            if (e?.message?.includes('Falha na IA')) throw e;
-          }
-        }
-      }
-
-      if (finalData && finalData.questions && Array.isArray(finalData.questions) && finalData.questions.length > 0) {
-        setAiQuestoes(finalData.questions.map((q: any, i: number) => ({
-          id: q.id || `ai-q-${i}`, statement: cleanTextFrontend(q.statement || ''),
-          options: q.options || [], correctAnswer: q.correctAnswer || 'A',
-          explanation: cleanTextFrontend(q.explanation || ''), topic: q.topic || '',
-        })));
-      } else {
-        if (retry < 2) {
-          await new Promise(r => setTimeout(r, 2000));
-          setLoadingQuestions(false);
-          return fetchQuestoesAI(area, topic, retry + 1);
-        }
-        setQuestoesError(true);
-      }
+      const { result } = await requestAi('/api/questoes-ai', { area, count: 3, weakTopics: weakList(), ...(topic ? { topic } : {}) });
+      setAiQuestoes(result.questions.map((q: any, i: number) => ({
+        id: q.id || `ai-q-${i}`, statement: cleanTextFrontend(q.statement || ''),
+        options: q.options || [], correctAnswer: q.correctAnswer || 'A',
+        explanation: cleanTextFrontend(q.explanation || ''), topic: q.topic || '',
+      })));
     } catch {
-      if (retry < 2) {
-        await new Promise(r => setTimeout(r, 2000));
-        setLoadingQuestions(false);
-        return fetchQuestoesAI(area, topic, retry + 1);
-      }
       setQuestoesError(true);
     }
     setLoadingQuestions(false);
   };
 
-  const fetchPratica = async (area: string, topic: string, retry = 0) => {
+  const fetchPratica = async (area: string, topic: string) => {
     setLoadingPratica(true);
     setPratica(null);
     setPraticaError(false);
     try {
-      const wrongSubjects = (wrongAnswers || []).map(w => w.topic || w.method || w.subject);
-      const resp = await fetch('/api/pratica-questoes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ area, topic, weakTopics: wrongSubjects }),
+      const { result } = await requestAi('/api/pratica-questoes', { area, topic, weakTopics: weakList() });
+      setPratica({
+        subject: result.subject || area,
+        topic: result.topic || topic,
+        practice: result.practice.map((p: any) => ({
+          title: cleanTextFrontend(p.title || ''),
+          statement: cleanTextFrontend(p.statement || ''),
+          solution: cleanTextFrontend(p.solution || ''),
+          tips: Array.isArray(p.tips) ? p.tips.map((t: any) => String(t)) : [],
+        })),
+        quiz: result.quiz.map((q: any, i: number) => ({
+          id: q.id || `p-q-${i}`, statement: cleanTextFrontend(q.statement || ''),
+          options: q.options || [], correctAnswer: q.correctAnswer || 'A',
+          explanation: cleanTextFrontend(q.explanation || ''), topic: q.topic || '',
+        })),
       });
-      if (!resp.ok) {
-        if (retry < 2) {
-          await new Promise(r => setTimeout(r, 2000));
-          setLoadingPratica(false);
-          return fetchPratica(area, topic, retry + 1);
-        }
-        setPraticaError(true);
-        setLoadingPratica(false);
-        return;
-      }
-      const data = await resp.json();
-
-      let finalData = data;
-      if (data.pending && data.cura) {
-        let attempts = 0;
-        const maxAttempts = 60;
-        while (attempts < maxAttempts) {
-          await new Promise(r => setTimeout(r, 2500));
-          attempts++;
-          try {
-            const pollRes = await fetch(`/api/ai-task/${data.cura}`);
-            if (!pollRes.ok) continue;
-            const pollData = await pollRes.json();
-            if (pollData.status === 'done' && pollData.result) {
-              finalData = typeof pollData.result === 'string'
-                ? (() => { try { return JSON.parse(pollData.result); } catch { return null; } })()
-                : pollData.result;
-              break;
-            }
-            if (pollData.status === 'error') throw new Error(pollData.error || 'Falha na IA');
-          } catch (e: any) {
-            if (e?.message?.includes('Falha na IA')) throw e;
-          }
-        }
-      }
-
-      const normalized: PraticaAula | null = finalData && Array.isArray(finalData.practice) && Array.isArray(finalData.quiz)
-        ? {
-            subject: finalData.subject || area,
-            topic: finalData.topic || topic,
-            practice: finalData.practice.map((p: any) => ({
-              title: cleanTextFrontend(p.title || ''),
-              statement: cleanTextFrontend(p.statement || ''),
-              solution: cleanTextFrontend(p.solution || ''),
-              tips: Array.isArray(p.tips) ? p.tips.map((t: any) => String(t)) : [],
-            })),
-            quiz: finalData.quiz.map((q: any, i: number) => ({
-              id: q.id || `p-q-${i}`, statement: cleanTextFrontend(q.statement || ''),
-              options: q.options || [], correctAnswer: q.correctAnswer || 'A',
-              explanation: cleanTextFrontend(q.explanation || ''), topic: q.topic || '',
-            })),
-          }
-        : null;
-
-      if (normalized) {
-        setPratica(normalized);
-      } else {
-        if (retry < 2) {
-          await new Promise(r => setTimeout(r, 2000));
-          setLoadingPratica(false);
-          return fetchPratica(area, topic, retry + 1);
-        }
-        setPraticaError(true);
-      }
     } catch {
-      if (retry < 2) {
-        await new Promise(r => setTimeout(r, 2000));
-        setLoadingPratica(false);
-        return fetchPratica(area, topic, retry + 1);
-      }
       setPraticaError(true);
     }
     setLoadingPratica(false);
@@ -669,6 +504,7 @@ export default function AprendizadoView({
   };
 
   const handleStartCursinhoTopic = (topic: SubjectTopic) => {
+    if (!coinGate.trySpend('lesson')) return;
     const area = (topic as any).__area || activeCategory?.area || '';
     setActiveTopic(topic);
     if (activeCategory) setActiveCategory({ ...activeCategory, area });
@@ -690,6 +526,7 @@ export default function AprendizadoView({
   };
 
   const handleStartQuestoesTopic = (topic: SubjectTopic) => {
+    if (!coinGate.trySpend('practice')) return;
     const area = (topic as any).__area || activeCategory?.area || '';
     setActiveTopic(topic);
     setQuestoesArea(area);
@@ -904,7 +741,7 @@ export default function AprendizadoView({
                   }`}
                 >
                   {isQuestoesMode ? <Zap className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-                  <span>{isQuestoesMode ? 'Praticar' : 'Começar a Aprender'}</span>
+                  <span>{isQuestoesMode ? `Praticar (${getFeatureCost('practice')} moedas)` : `Começar a Aprender (${getFeatureCost('lesson')} moedas)`}</span>
                 </button>
               </div>
             ))}
@@ -930,6 +767,7 @@ export default function AprendizadoView({
   };
 
   const handleSelectChapter = async (chapter: CurriculumChapter) => {
+    if (!coinGate.trySpend('lesson')) return;
     setSelectedChapter(chapter);
     setLoadingChapterLesson(true);
     setChapterLessonError(false);
@@ -938,60 +776,22 @@ export default function AprendizadoView({
     setChapterQuizChecked({});
     setChapterQuizRevealed({});
 
-    const weakTopics = (wrongAnswers || []).map(w => w.topic || w.method || w.subject).filter(Boolean);
-
     try {
-      const base = import.meta.env.VITE_API_BASE || '';
-      const res = await fetch(`${base}/api/chapter-lesson`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          subject: curriculumSubject?.name || 'Matemática',
-          moduleTitle: selectedModule?.title || '',
-          chapterTitle: chapter.title,
-          chapterDescription: chapter.description,
-          difficulty: chapter.difficulty,
-          weakTopics: weakTopics.slice(0, 5),
-        }),
+      const { result } = await requestAi<ChapterLesson>('/api/chapter-lesson', {
+        subject: curriculumSubject?.name || 'Matemática',
+        moduleTitle: selectedModule?.title || '',
+        chapterTitle: chapter.title,
+        chapterDescription: chapter.description,
+        difficulty: chapter.difficulty,
+        weakTopics: weakList().slice(0, 5),
       });
-
-      if (!res.ok) throw new Error('Erro ao gerar aula');
-      const data = await res.json();
-
-      if (data.pending) {
-        const pollRes = await pollChapterLesson(data.cura);
-        if (pollRes) { setChapterLesson(pollRes); setViewMode('chapter-lesson'); }
-        else setChapterLessonError(true);
-      } else if (data.chapterTitle && Array.isArray(data.sections)) {
-        setChapterLesson(data);
-        setViewMode('chapter-lesson');
-      } else {
-        setChapterLessonError(true);
-      }
+      setChapterLesson(result);
     } catch {
       setChapterLessonError(true);
     } finally {
+      setViewMode('chapter-lesson'); // com a aula, ou com o aviso de erro
       setLoadingChapterLesson(false);
     }
-  };
-
-  const pollChapterLesson = async (cura: string): Promise<ChapterLesson | null> => {
-    const base = import.meta.env.VITE_API_BASE || '';
-    const deadline = Date.now() + 90000;
-    while (Date.now() < deadline) {
-      await new Promise(r => setTimeout(r, 3000));
-      try {
-        const s = await fetch(`${base}/api/status/${cura}`);
-        if (!s.ok) continue;
-        const d = await s.json();
-        if (d?.status === 'done' && d?.result) {
-          const raw = typeof d.result === 'string' ? d.result : JSON.stringify(d.result);
-          try { return JSON.parse(raw); } catch { return null; }
-        }
-        if (d?.status === 'error') return null;
-      } catch { /* retry */ }
-    }
-    return null;
   };
 
   const handleStartQuizFromPratica = () => {
@@ -1049,7 +849,7 @@ export default function AprendizadoView({
           <div className="flex flex-col gap-2 w-full max-w-xs">
             <button
               type="button"
-              onClick={() => fetchPratica(questoesArea, activeTopic?.title || questoesArea)}
+              onClick={() => { if (coinGate.trySpend('practice')) fetchPratica(questoesArea, activeTopic?.title || questoesArea); }}
               className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-md cursor-pointer flex items-center justify-center gap-1.5"
             >
               <RefreshCw className="h-4 w-4" />
@@ -1263,7 +1063,7 @@ export default function AprendizadoView({
                       <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${ch.difficulty === 1 ? 'bg-green-100 text-green-600' : ch.difficulty === 2 ? 'bg-yellow-100 text-yellow-600' : 'bg-red-100 text-red-600'}`}>
                         {ch.difficulty === 1 ? 'Básico' : ch.difficulty === 2 ? 'Intermediário' : 'Avançado'}
                       </span>
-                      <p className="text-[10px] text-slate-300 mt-1">{ch.estimatedMinutes}min</p>
+                      <p className="text-[10px] text-slate-400 mt-1">{ch.estimatedMinutes}min · {getFeatureCost('lesson')} moedas</p>
                     </div>
                   </div>
                 </div>
@@ -1508,7 +1308,7 @@ export default function AprendizadoView({
               type="button"
               onClick={() => {
                 const topicTitle = activeTopic && activeTopic.isRecommended && !(activeTopic as any).__area ? undefined : activeTopic?.title;
-                fetchLessonCycle(activeCategory!, lessonTopicIndex, topicTitle);
+                if (coinGate.trySpend('lesson')) fetchLessonCycle(activeCategory!, lessonTopicIndex, topicTitle);
               }}
               className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-md cursor-pointer flex items-center justify-center gap-1.5"
             >
@@ -1687,6 +1487,7 @@ export default function AprendizadoView({
                 <button
                   type="button"
                   onClick={() => {
+                    if (!coinGate.trySpend('lesson')) return;
                     const nextIdx = lessonTopicIndex + 1;
                     setLessonTopicIndex(nextIdx);
                     setLessonStep(0);
@@ -1702,7 +1503,7 @@ export default function AprendizadoView({
                   className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-md cursor-pointer flex items-center justify-center gap-1.5"
                 >
                   <Sparkles className="h-4 w-4" />
-                  <span>Próxima Aula</span>
+                  <span>Próxima Aula ({getFeatureCost('lesson')} moedas)</span>
                 </button>
                 <button
                   type="button"
@@ -1839,7 +1640,7 @@ export default function AprendizadoView({
                     setViewMode('pratica-play');
                     setPraticaError(false);
                   } else {
-                    fetchQuestoesAI(questoesArea, activeTopic?.title);
+                    if (coinGate.trySpend('practice')) fetchQuestoesAI(questoesArea, activeTopic?.title);
                   }
                 }}
                 className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-md cursor-pointer flex items-center justify-center gap-1.5"
@@ -2268,6 +2069,7 @@ export default function AprendizadoView({
 
   return (
     <>
+      <CoinGateModal open={!!coinGate.gate} cost={coinGate.gate?.cost ?? 0} feature="conteúdo gerado por IA" onClose={coinGate.closeGate} />
       <LoadingOverlay isVisible={loadingChapterLesson} title="Preparando sua Aula" subtitle="O Cabrito do Mil está montando a lição personalizada pra você..." />
       <div
         id="aprendizado-view"

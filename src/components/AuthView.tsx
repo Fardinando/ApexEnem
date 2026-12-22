@@ -20,10 +20,7 @@ const HCAPTCHA_SITE_KEY = import.meta.env.VITE_HCAPTCHA_SITE_KEY || '';
 
 export default function AuthView({ onSuccess, defaultTab, onBack }: AuthViewProps) {
   const [isLoginTab, setIsLoginTab] = useState(defaultTab !== 'signup');
-  const [step, setStep] = useState<'form' | 'confirm' | 'mfa'>('form');
-  const [mfaFactorId, setMfaFactorId] = useState('');
-  const [mfaChallengeId, setMfaChallengeId] = useState('');
-  const [mfaCode, setMfaCode] = useState('');
+  const [step, setStep] = useState<'form' | 'confirm'>('form');
   const [email, setEmail] = useState('');
   const [emailConfirm, setEmailConfirm] = useState('');
   const [password, setPassword] = useState('');
@@ -115,31 +112,7 @@ export default function AuthView({ onSuccess, defaultTab, onBack }: AuthViewProp
       }
       return;
     }
-    // 2FA: sempre lista factors e força challenge se houver algum TOTP verified.
-    // (Mais robusto do que confiar só em getAuthenticatorAssuranceLevel, que em
-    // alguns casos retorna aal2 como nextLevel só depois de refresh de sessão.)
-    try {
-      const { data: fs, error: fsErr } = await supabase.auth.mfa.listFactors();
-      if (fsErr) console.warn('[mfa] listFactors error:', fsErr.message);
-      const first = (fs?.totp || []).find((f: any) => f.status === 'verified');
-      if (first) {
-        const ch = await supabase.auth.mfa.challenge({ factorId: first.id });
-        if (ch.error) {
-          console.warn('[mfa] challenge error:', ch.error.message);
-          // Em caso de falha de challenge, DERRUBA a sessão em vez de deixar
-          // passar sem o segundo fator (fail-closed por segurança).
-          await supabase.auth.signOut();
-          setErrorMessage('Não foi possível iniciar a verificação em duas etapas. Tente de novo.');
-          return;
-        }
-        setMfaFactorId(first.id);
-        setMfaChallengeId(ch.data.id);
-        setStep('mfa');
-        return;
-      }
-    } catch (err: any) {
-      console.warn('[mfa] check failed:', err?.message);
-    }
+    // Se a conta tem 2FA, o App pede o código antes de abrir qualquer tela.
     const params = new URLSearchParams(window.location.search);
     const redirectTo = params.get('redirect_to');
     if (redirectTo) {
@@ -155,25 +128,6 @@ export default function AuthView({ onSuccess, defaultTab, onBack }: AuthViewProp
         }
       } catch { /* URL inválida, ignora */ }
     }
-    onSuccess();
-  };
-
-  const handleMfaVerify = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMessage('');
-    if (!/^\d{6}$/.test(mfaCode)) {
-      setErrorMessage('Digite o código de 6 dígitos do app autenticador.');
-      return;
-    }
-    setLoading(true);
-    const { error } = await supabase.auth.mfa.verify({ factorId: mfaFactorId, challengeId: mfaChallengeId, code: mfaCode });
-    setLoading(false);
-    if (error) {
-      setErrorMessage('Código inválido. Tente de novo.');
-      return;
-    }
-    setMfaCode('');
-    setStep('form');
     onSuccess();
   };
 
@@ -286,13 +240,7 @@ export default function AuthView({ onSuccess, defaultTab, onBack }: AuthViewProp
       fetch('/api/send-parental-notice', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          student_id: studentId,
-          student_name: name,
-          student_email: email.toLowerCase().trim(),
-          parent_email: parentEmail.toLowerCase().trim(),
-          birthdate,
-        }),
+        body: JSON.stringify({ student_id: studentId }),
       }).catch(() => { /* não bloqueia o cadastro se falhar */ });
     }
 
@@ -301,41 +249,11 @@ export default function AuthView({ onSuccess, defaultTab, onBack }: AuthViewProp
   };
 
   return (
-    <div className={`relative min-h-screen bg-[#fcf8ff] dark:bg-[#0a0814] text-[#1b1b24] dark:text-[#f3effc] transition-colors duration-300 ${step === 'confirm' || step === 'mfa' ? 'flex items-center justify-center p-4 pb-14' : 'grid grid-cols-1 lg:grid-cols-12 pb-10'}`}>
+    <div className={`relative min-h-screen bg-[#fcf8ff] dark:bg-[#0a0814] text-[#1b1b24] dark:text-[#f3effc] transition-colors duration-300 ${step === 'confirm' ? 'flex items-center justify-center p-4 pb-14' : 'grid grid-cols-1 lg:grid-cols-12 pb-10'}`}>
       <div className="absolute bottom-3 inset-x-0 flex justify-center z-10 pointer-events-none">
         <div className="pointer-events-auto"><MarmitaCodeCredit /></div>
       </div>
-      {step === 'mfa' ? (
-        <form onSubmit={handleMfaVerify} className="w-full max-w-md animate-fade-in">
-          <div className="bg-white dark:bg-[#1e293b] p-8 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl text-center space-y-5">
-            <div className="mx-auto p-3 bg-blue-50 dark:bg-blue-950/30 text-blue-600 rounded-full w-fit">
-              <Lock className="h-8 w-8" />
-            </div>
-            <div>
-              <h2 className="font-display font-extrabold text-lg mb-1">Verificação em duas etapas</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Digite o código de 6 dígitos do seu app autenticador.</p>
-            </div>
-            <input aria-label="Código de 6 dígitos"
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              placeholder="000000"
-              value={mfaCode}
-              onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, ''))}
-              className="w-full px-4 py-3 bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 rounded-xl text-xl font-mono text-center tracking-[0.6em] focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-slate-800 dark:text-white"
-              autoFocus
-            />
-            {errorMessage && <div className="p-2.5 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg">{errorMessage}</div>}
-            <button type="submit" disabled={loading || mfaCode.length !== 6} className="w-full py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold rounded-xl text-sm transition cursor-pointer">
-              {loading ? 'Verificando…' : 'Confirmar e entrar'}
-            </button>
-            <button type="button" onClick={async () => { await supabase.auth.signOut(); setStep('form'); setMfaCode(''); setErrorMessage(''); }} className="text-xs text-slate-500 hover:text-red-600 underline cursor-pointer">
-              Cancelar e sair
-            </button>
-          </div>
-        </form>
-      ) : step === 'confirm' ? (
+      {step === 'confirm' ? (
         <div className="w-full max-w-md animate-fade-in">
           <div className="bg-white dark:bg-[#1e293b] p-8 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl text-center space-y-6">
             <div className="mx-auto p-3 bg-green-50 dark:bg-green-950/30 text-green-600 dark:text-green-400 rounded-full w-fit">
@@ -661,14 +579,18 @@ export default function AuthView({ onSuccess, defaultTab, onBack }: AuthViewProp
                     if (!bName.trim() || !bEmail.trim()) return;
                     setBetaRequestLoading(true);
                     try {
-                      await fetch('/api/beta-request', {
+                      const r = await fetch('/api/beta-request', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ name: bName.trim(), email: bEmail.trim(), reason: bReason.trim() }),
                       });
-                    } catch { /* ok */ }
-                    setBetaRequestLoading(false);
-                    setBetaRequestSent(true);
+                      if (!r.ok) throw new Error();
+                      setBetaRequestSent(true);
+                    } catch {
+                      alert('Não foi possível enviar o pedido agora. Tente de novo em instantes.');
+                    } finally {
+                      setBetaRequestLoading(false);
+                    }
                   }}
                   className="w-full py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs transition-all flex items-center justify-center gap-2 cursor-pointer">
                   <Send className="h-3.5 w-3.5" />

@@ -115,12 +115,8 @@ function readAgeFromProfile(): number | null {
 }
 
 export function loadAdSense() {
-  // O script adsbygoogle.js já é carregado estaticamente pelo <head> do
-  // index.html (exigência da verificação de propriedade AdSense). Aqui apenas
-  // configuramos flags antes de permitir o push de ad units.
   if (adsenseLoaded || !hasConsent('marketing')) return;
   const client = getAdSenseClient();
-  if (!client) return;
   adsenseLoaded = true;
 
   const age = readAgeFromProfile();
@@ -132,11 +128,15 @@ export function loadAdSense() {
     // (ECA Digital + LGPD Art. 14 §3º: proibido perfilamento de menores)
     (window as any).adsbygoogle.requestNonPersonalizedAds = 1;
   }
-  (window as any).adsbygoogle.pauseAdRequests = 0;
+  const s = document.createElement('script');
+  s.async = true;
+  s.crossOrigin = 'anonymous';
+  s.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${client}`;
+  document.head.appendChild(s);
 }
 
-export function getAdSenseClient(): string | undefined {
-  return (import.meta.env.VITE_ADSENSE_CLIENT as string | undefined) || undefined;
+export function getAdSenseClient(): string {
+  return (import.meta.env.VITE_ADSENSE_CLIENT as string | undefined) || 'ca-pub-8394211784034491';
 }
 
 export function applyConsent(state: ConsentState) {

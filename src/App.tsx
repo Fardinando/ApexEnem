@@ -1,12 +1,15 @@
-import React, { useState, useEffect, useMemo, useCallback, lazy, Suspense } from 'react';
-import { supabase, getProfile, fetchEssays, fetchSimulados, fetchLogs, saveEssay, saveSimulado, saveLog, upsertProfile, fetchLearningProgress, saveLearningProgress, deleteEssaysByUser, deleteSimuladosByUser, deleteLogsByUser } from './lib/supabase';
+import React, { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from 'react';
+import { supabase, getProfile, fetchEssays, fetchSimulados, fetchLogs, saveEssay, saveSimulado, saveLog, upsertProfile, fetchLearningProgress, saveLearningProgress, deleteEssaysByUser, deleteSimuladosByUser, deleteLogsByUser, deleteLearningProgress } from './lib/supabase';
 import type { EssayCorrection, ActivityLog, WrongAnswer, QuestionMeta, QuestionResponse, TriProfile } from './types';
 import { classifyQuestion } from './lib/api';
 import { computeTriProfile, EMPTY_TRI_PROFILE } from './lib/tri';
 import { saveQuestionResponses, fetchQuestionResponses } from './lib/supabase';
 import { XP_REWARDS, getUnlockedAchievements, getAllAchievements, computeGamificationStats, type GamificationStats } from './lib/gamification';
 import { loadSpecialAds } from './lib/ads';
-import { trackEssayScore, trackXpWeekly } from './lib/salasTracking';
+import { trackXp } from './lib/salasTracking';
+import { sessionNeedsMfa } from './lib/mfa';
+import MfaGate from './components/MfaGate';
+import CompletarCadastro from './components/CompletarCadastro';
 import { EVENTO_OFENSIVA, ofensivaAtual, registrarEstudo, type Ofensiva } from './lib/ofensiva';
 import AuthView from './components/AuthView';
 import OnboardingView from './components/OnboardingView';
@@ -41,6 +44,15 @@ const AulasView = lazy(() => import('./components/AulasView'));
 const SalasView = lazy(() => import('./components/SalasView'));
 const PerfilView = lazy(() => import('./components/PerfilView'));
 const TeacherPlanView = lazy(() => import('./components/TeacherPlanView'));
+
+/** Avisa o responsável por e-mail. O servidor envia uma única vez por conta. */
+function sendParentalNotice(studentId: string) {
+  fetch('/api/send-parental-notice', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ student_id: studentId }),
+  }).catch(() => { /* tenta de novo no próximo acesso */ });
+}
 
 function ViewSpinner() {
   return <ViewSkeleton label="Carregando módulo" />;
@@ -81,6 +93,28 @@ export default function App() {
   }, []);
   const [triProfile, setTriProfile] = useState<TriProfile>(EMPTY_TRI_PROFILE);
   const [currentPath, setCurrentPath] = useState(window.location.pathname);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const needsMfa = sessionNeedsMfa(session);
+
+  // ─── Gravações que falharam: ficam na fila até o aluno tentar de novo ───
+  const [pendingSaves, setPendingSaves] = useState<(() => Promise<boolean>)[]>([]);
+  const [retrying, setRetrying] = useState(false);
+  const persist = useCallback(async (save: () => Promise<boolean>) => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (await save().catch(() => false)) return true;
+      if (attempt === 0) await new Promise((r) => setTimeout(r, 1500));
+    }
+    setPendingSaves((prev) => [...prev, save]);
+    return false;
+  }, []);
+  const retrySaves = async () => {
+    setRetrying(true);
+    const batch = pendingSaves;
+    const results = await Promise.all(batch.map((save) => save().catch(() => false)));
+    setPendingSaves((prev) => prev.filter((save) => !batch.includes(save) || !results[batch.indexOf(save)]));
+    setRetrying(false);
+  };
 
   const navigate = (path: string) => {
     window.history.pushState({}, '', path);
@@ -118,7 +152,7 @@ export default function App() {
       .finally(() => setLoading(false));
 
     const sub = supabase.auth.onAuthStateChange((event, s) => {
-      if (s && (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED')) {
+      if (s && (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'MFA_CHALLENGE_VERIFIED' || event === 'USER_UPDATED')) {
         setSession(s);
       } else if (event === 'SIGNED_OUT') {
         setSession(null);
@@ -159,7 +193,7 @@ export default function App() {
     if (currentPath.startsWith('/controleparental/')) return;
     const PUBLIC_REDIRECT = new Set([
       '/login', '/signup',
-      '/sobre', '/planos', '/repertorios', '/autores', '/contato',
+      '/sobre', '/repertorios', '/autores',
     ]);
     const isAuthorPage = currentPath.startsWith('/autor/');
     if (PUBLIC_REDIRECT.has(currentPath) || isAuthorPage) {
@@ -169,8 +203,13 @@ export default function App() {
   }, [session?.user?.id, currentPath]);
 
   useEffect(() => {
-    if (!session?.user) {
+    if (!session?.user || needsMfa) {
       setProfile(null);
+      setPendingSaves([]);
+      wrongRef.current = [];
+      progressLoaded.current = false;
+      setWrongAnswers([]);
+      setTriProfile(EMPTY_TRI_PROFILE);
       setRequireOnboarding(false);
       setEssayCorrections([]);
       setSimuladosHistory([]);
@@ -181,10 +220,18 @@ export default function App() {
     let cancelled = false;
     (async () => {
       try {
+        setLoadFailed(false);
         const p = await getProfile(session.user.id);
         if (cancelled) return;
+        // Sem perfil: pode ser 2FA ativado em outro aparelho. A sessão nova traz os fatores.
+        if (!p) {
+          await supabase.auth.refreshSession();
+          if (!cancelled) setLoadFailed(true);
+          return;
+        }
         setProfile(p);
-        setRequireOnboarding(!p?.serie);
+        setRequireOnboarding(!p.serie);
+        if (p.is_minor && p.parent_email && !session.user.app_metadata?.parent_notice_sent_at) sendParentalNotice(session.user.id);
 
         // Persiste birthdate pra consent.ts aplicar TFUA/TFCD/NPA no AdSense
         // (ECA Digital + LGPD Art. 14 §3º — proibido perfilamento publicitário
@@ -214,14 +261,18 @@ export default function App() {
           fetchEssays(session.user.id),
           fetchSimulados(session.user.id),
           fetchLogs(session.user.id),
-          session.user.email ? fetchLearningProgress(session.user.email).catch(() => null) : Promise.resolve(null),
+          session.user.email ? fetchLearningProgress(session.user.email).then((v) => ({ v })).catch(() => null) : Promise.resolve(null),
         ]);
 
         if (cancelled) return;
         setEssayCorrections(essays);
         setSimuladosHistory(sims);
         setActivityLogs(logs);
-        if (progress?.wrongAnswers) setWrongAnswers(progress.wrongAnswers);
+        if (progress && !progressLoaded.current) {
+          progressLoaded.current = true;
+          wrongRef.current = [...wrongRef.current, ...(progress.v?.wrongAnswers || [])];
+          setWrongAnswers(wrongRef.current);
+        }
 
         const responses = await fetchQuestionResponses(session.user.id).catch(() => [] as QuestionResponse[]);
         if (!cancelled && responses.length > 0) {
@@ -229,10 +280,35 @@ export default function App() {
         }
       } catch (err) {
         console.error("Failed to load user data:", err);
+        if (!cancelled) setLoadFailed(true);
       }
     })();
     return () => { cancelled = true; };
-  }, [session?.user?.id]);
+  }, [session?.user?.id, needsMfa, loadAttempt]);
+
+  // Erros do aluno. A lista fica numa ref porque um simulado registra vários
+  // erros de uma vez: lendo do estado, só o último sobrava.
+  const wrongRef = useRef<WrongAnswer[]>([]);
+  const progressLoaded = useRef(false);
+  const wrongTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const updateWrongAnswers = (next: WrongAnswer[]) => {
+    wrongRef.current = next;
+    setWrongAnswers(next);
+    const email = session?.user?.email;
+    if (!email) return;
+    if (wrongTimer.current) clearTimeout(wrongTimer.current);
+    wrongTimer.current = setTimeout(() => void persist(async () => {
+      if (!progressLoaded.current) {
+        // A leitura inicial falhou: junta com o que está no servidor antes de gravar.
+        const remote = await fetchLearningProgress(email);
+        wrongRef.current = [...wrongRef.current, ...(remote?.wrongAnswers || [])];
+        progressLoaded.current = true;
+        setWrongAnswers(wrongRef.current);
+      }
+      return saveLearningProgress(email, { wrongAnswers: wrongRef.current });
+    }), 300);
+  };
 
   const handleWrongAnswer = (subject: string, source: 'simulado' | 'pergunta-ia' | 'redacao' | 'aula', meta?: QuestionMeta) => {
     const entry: WrongAnswer = {
@@ -242,38 +318,26 @@ export default function App() {
       source,
       timestamp: Date.now(),
     };
-    const updated = [entry, ...wrongAnswers];
-    setWrongAnswers(updated);
-    if (session?.user?.email) {
-      saveLearningProgress(session.user.email, { wrongAnswers: updated }).catch(() => {});
-    }
+    updateWrongAnswers([entry, ...wrongRef.current]);
 
     if (meta?.statement && !entry.topic && !entry.method) {
       classifyQuestion(meta.statement, subject).then((cls) => {
         if (!cls.topic && !cls.method) return;
-        setWrongAnswers((current) => {
-          const next = current.map((w) =>
-            w.timestamp === entry.timestamp
-              ? { ...w, subject: cls.subject || w.subject, method: cls.method || w.method, topic: cls.topic || w.topic }
-              : w
-          );
-          if (session?.user?.email) {
-            saveLearningProgress(session.user.email, { wrongAnswers: next }).catch(() => {});
-          }
-          return next;
-        });
+        updateWrongAnswers(wrongRef.current.map((w) => (
+          w === entry ? { ...w, subject: cls.subject || w.subject, method: cls.method || w.method, topic: cls.topic || w.topic } : w
+        )));
       }).catch(() => {});
     }
   };
 
   const handleSaveQuestionResponses = useCallback(async (responses: QuestionResponse[]) => {
     if (!session?.user?.id || responses.length === 0) return;
-    await saveQuestionResponses(session.user.id, responses).catch(() => {});
+    await persist(() => saveQuestionResponses(session.user.id, responses));
     const allResponses = await fetchQuestionResponses(session.user.id).catch(() => [] as QuestionResponse[]);
     if (allResponses.length > 0) {
       setTriProfile(computeTriProfile(allResponses));
     }
-  }, [session?.user?.id]);
+  }, [session?.user?.id, persist]);
 
   useEffect(() => {
     if (isDarkMode) {
@@ -305,18 +369,20 @@ export default function App() {
   const handleOnboardingCompleted = async (data: { serie: string; targetScore: number; hardSubjects: string[]; targetCourses?: { cursoId: string; uniId: string; nota: number }[] }) => {
     if (!session?.user) return;
     try {
-      const updated = await upsertProfile({
+      const meta = session.user.user_metadata;
+      let updated: any = null;
+      await persist(async () => !!(updated = await upsertProfile({
         id: session.user.id,
-        name: session.user.user_metadata?.name || 'Estudante',
-        region: session.user.user_metadata?.region,
-        state: session.user.user_metadata?.state,
-        city: session.user.user_metadata?.city,
+        name: profile?.name || meta?.name || 'Estudante',
+        region: profile?.region || meta?.region,
+        state: profile?.state || meta?.state,
+        city: profile?.city || meta?.city,
         serie: data.serie,
         target_score: data.targetScore,
         hard_subjects: data.hardSubjects,
         target_courses: data.targetCourses || null,
-      });
-      setProfile(updated || { serie: data.serie, target_score: data.targetScore, hard_subjects: data.hardSubjects, target_courses: data.targetCourses });
+      })));
+      setProfile(updated || { ...profile, serie: data.serie, target_score: data.targetScore, hard_subjects: data.hardSubjects, target_courses: data.targetCourses });
       setRequireOnboarding(false);
 
       const metasStr = data.targetCourses && data.targetCourses.length > 0
@@ -331,43 +397,38 @@ export default function App() {
         date: new Date().toISOString(),
       };
 
-      await saveLog({ ...newLog, user_id: session.user.id });
+      await persist(() => saveLog({ ...newLog, user_id: session.user.id }));
       setActivityLogs(prev => [newLog, ...prev]);
     } catch (err) {
       console.error("Failed to save onboarding:", err);
     }
   };
 
-  const handleAddCorrection = async (newCorr: EssayCorrection, log: ActivityLog) => {
+  // O servidor limita e soma o XP; aqui só mostramos o total que ele devolve.
+  const awardXp = (xp: number) => persist(async () => {
+    const total = await trackXp(xp);
+    if (total === null) return false;
+    setTotalXp(total);
+    try { localStorage.setItem('ApexEnem_total_xp', String(total)); } catch { /* noop */ }
+    return true;
+  });
+
+  const handleAddCorrection = (newCorr: EssayCorrection, log: ActivityLog) => {
     if (!session?.user) return;
-    try {
-      await saveEssay({ ...newCorr, user_id: session.user.id });
-      await saveLog({ ...log, user_id: session.user.id });
-      setEssayCorrections(prev => [newCorr, ...prev]);
-      setActivityLogs(prev => [log, ...prev]);
-      const p = await getProfile(session.user.id);
-      if (p) setProfile(p);
-      if ((newCorr.score || 0) < 700) {
-        handleWrongAnswer('Redação', 'redacao');
-      }
-      // Award XP for essay
-      registrarEstudo();
-      const xpEarned = XP_REWARDS.ESSAY_CORRECTION;
-      const newXp = totalXp + xpEarned;
-      setTotalXp(newXp);
-      localStorage.setItem('ApexEnem_total_xp', String(newXp));
-      await upsertProfile({ id: session.user.id, total_xp: newXp });
-      // Tracking semanal pras salas: maior nota de redação da semana + XP ganho
-      trackEssayScore(newCorr.score || 0);
-      trackXpWeekly(xpEarned);
-    } catch (err) {
-      console.error("Failed to save correction:", err);
-    }
+    const user_id = session.user.id;
+    setEssayCorrections(prev => [newCorr, ...prev.filter((c) => c.id !== newCorr.id)]);
+    setActivityLogs(prev => [log, ...prev]);
+    // O servidor já gravou a correção com este mesmo id; aqui é a garantia.
+    void persist(() => saveEssay({ ...newCorr, user_id }));
+    void persist(() => saveLog({ ...log, user_id }));
+    if ((newCorr.score || 0) < 700) handleWrongAnswer('Redação', 'redacao');
+    registrarEstudo();
+    void awardXp(XP_REWARDS.ESSAY_CORRECTION);
   };
 
-  const handleSaveSimuladoResult = async (scorePercent: number, subject: string) => {
+  const handleSaveSimuladoResult = (scorePercent: number, subject: string) => {
     if (!session?.user) return;
-
+    const user_id = session.user.id;
     const newSim = { scorePercent, date: new Date().toLocaleDateString('pt-BR'), subject };
     const log: ActivityLog = {
       id: `act-${Date.now()}`,
@@ -377,26 +438,12 @@ export default function App() {
       timeAgo: 'Agora mesmo',
       date: new Date().toISOString(),
     };
-
-    try {
-      await saveSimulado({ ...newSim, user_id: session.user.id });
-      await saveLog({ ...log, user_id: session.user.id });
-      setSimuladosHistory(prev => [newSim, ...prev]);
-      setActivityLogs(prev => [log, ...prev]);
-      const p = await getProfile(session.user.id);
-      if (p) setProfile(p);
-      // Award XP for simulado
-      registrarEstudo();
-      let xpEarned = XP_REWARDS.SIMULADO_PASS;
-      if (scorePercent >= 80) xpEarned = XP_REWARDS.SIMULADO_HIGH_SCORE;
-      if (scorePercent === 100) xpEarned = XP_REWARDS.SIMULADO_PERFECT;
-      const newXp = totalXp + xpEarned;
-      setTotalXp(newXp);
-      localStorage.setItem('ApexEnem_total_xp', String(newXp));
-      await upsertProfile({ id: session.user.id, total_xp: newXp });
-    } catch (err) {
-      console.error("Failed to save simulado result:", err);
-    }
+    setSimuladosHistory(prev => [newSim, ...prev]);
+    setActivityLogs(prev => [log, ...prev]);
+    void persist(() => saveSimulado({ ...newSim, user_id }));
+    void persist(() => saveLog({ ...log, user_id }));
+    registrarEstudo();
+    void awardXp(scorePercent === 100 ? XP_REWARDS.SIMULADO_PERFECT : scorePercent >= 80 ? XP_REWARDS.SIMULADO_HIGH_SCORE : XP_REWARDS.SIMULADO_PASS);
   };
 
   const handleLogout = async () => {
@@ -415,8 +462,6 @@ export default function App() {
       const DB_COLUMNS = new Set([
         'id', 'name', 'serie', 'region', 'state', 'city',
         'target_score', 'hard_subjects', 'avatar',
-        'total_xp', 'longest_streak', 'last_login_date',
-        'birthdate', 'is_minor', 'parent_email', 'parent_consent_at', 'consent_version',
         'target_courses',
       ]);
       const mapped: Record<string, any> = { id: session.user.id };
@@ -424,17 +469,10 @@ export default function App() {
         if (v === undefined) continue;
         const snake = k === 'targetScore' ? 'target_score'
           : k === 'hardSubjects' ? 'hard_subjects'
-          : k === 'totalXp' ? 'total_xp'
-          : k === 'longestStreak' ? 'longest_streak'
-          : k === 'lastLoginDate' ? 'last_login_date'
-          : k === 'parentEmail' ? 'parent_email'
-          : k === 'parentConsentAt' ? 'parent_consent_at'
-          : k === 'consentVersion' ? 'consent_version'
-          : k === 'isMinor' ? 'is_minor'
           : k;
         if (DB_COLUMNS.has(snake)) mapped[snake] = v;
       }
-      await upsertProfile(mapped);
+      await persist(async () => !!(await upsertProfile(mapped)));
       const p = await getProfile(session.user.id);
       if (p) setProfile(p);
     } catch (err) {
@@ -445,9 +483,20 @@ export default function App() {
   const handleClearLocalData = async () => {
     if (!session?.user) return;
     try {
-      await deleteEssaysByUser(session.user.id);
-      await deleteSimuladosByUser(session.user.id);
-      await deleteLogsByUser(session.user.id);
+      const cleared = await Promise.all([
+        deleteEssaysByUser(session.user.id),
+        deleteSimuladosByUser(session.user.id),
+        deleteLogsByUser(session.user.id),
+        deleteLearningProgress(session.user.id, session.user.email || ''),
+      ]);
+      if (cleared.includes(false)) {
+        alert('Não foi possível limpar todos os dados agora. Tente de novo em instantes.');
+        return;
+      }
+
+      wrongRef.current = [];
+      setWrongAnswers([]);
+      setTriProfile(EMPTY_TRI_PROFILE);
 
       setEssayCorrections([]);
       setSimuladosHistory([]);
@@ -485,12 +534,14 @@ export default function App() {
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         console.error("Delete account failed:", body.error || res.statusText);
+        alert(body.error || 'Não foi possível excluir a conta agora. Tente novamente em instantes.');
         return;
       }
 
       await supabase.auth.signOut();
     } catch (err) {
       console.error("Failed to delete account:", err);
+      alert('Sem conexão. A conta não foi excluída. Tente de novo.');
     }
   };
 
@@ -680,6 +731,37 @@ export default function App() {
     );
   }
 
+  if (needsMfa) return <MfaGate onLogout={handleLogout} />;
+
+  if (!profile) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 p-6 text-center bg-[#fcf8ff] dark:bg-[#0a0814] text-slate-700 dark:text-slate-200">
+        {loadFailed ? (
+          <>
+            <p role="alert" className="text-sm">Não foi possível carregar seus dados. Verifique sua conexão.</p>
+            <button type="button" onClick={() => setLoadAttempt((n) => n + 1)} className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl cursor-pointer">Tentar de novo</button>
+          </>
+        ) : <p role="status" className="text-sm">Carregando seus dados…</p>}
+        <button type="button" onClick={handleLogout} className="text-xs underline text-slate-500 cursor-pointer">Sair da conta</button>
+      </div>
+    );
+  }
+
+  if (!profile.birthdate) {
+    return (
+      <CompletarCadastro
+        userId={session.user.id}
+        email={session.user.email || ''}
+        onLogout={handleLogout}
+        onDone={(p) => {
+          setProfile(p);
+          try { localStorage.setItem('ApexEnem_user_birthdate', p.birthdate); } catch { /* noop */ }
+          if (p.is_minor) sendParentalNotice(session.user.id);
+        }}
+      />
+    );
+  }
+
   if (requireOnboarding) {
     const userProfile = {
       name: profile?.name || 'Estudante',
@@ -701,6 +783,12 @@ export default function App() {
   return (
     <>
       <div id="app-workspace" className="min-h-screen lg:h-screen bg-slate-50 dark:bg-[#0f172a] text-[#1b1b24] dark:text-[#f3effc] flex flex-col lg:flex-row transition-colors duration-300 pb-16 lg:pb-0 lg:overflow-hidden">
+      {pendingSaves.length > 0 && (
+        <div role="alert" className="fixed inset-x-3 bottom-20 lg:bottom-4 z-[95] mx-auto max-w-lg flex items-center gap-3 p-3 rounded-2xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950 text-amber-900 dark:text-amber-100 text-xs shadow-lg">
+          <span className="flex-1">Parte do seu progresso ainda não foi salva. Não feche esta página.</span>
+          <button type="button" disabled={retrying} onClick={retrySaves} className="shrink-0 px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-bold cursor-pointer">{retrying ? 'Salvando…' : 'Tentar de novo'}</button>
+        </div>
+      )}
       <a href="#view-pane" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-blue-600 focus:text-white focus:text-sm focus:font-bold">
         Pular para o conteúdo
       </a>
@@ -741,6 +829,7 @@ export default function App() {
               onSaveSimuladoResult={handleSaveSimuladoResult}
               onWrongAnswer={handleWrongAnswer}
               accessToken={session.access_token}
+              wrongAnswers={wrongAnswers}
               triProfile={triProfile}
               onSaveResponses={handleSaveQuestionResponses}
             />

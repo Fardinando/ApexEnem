@@ -46,17 +46,11 @@ export async function getCurrentUser() {
   return user;
 }
 
+/** Lança erro se a leitura falhar: "sem internet" não pode parecer "perfil vazio". */
 export async function getProfile(userId: string) {
-  try {
-    const { data } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', userId)
-      .maybeSingle();
-    return data;
-  } catch {
-    return null;
-  }
+  const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data;
 }
 
 export async function upsertProfile(profile: any) {
@@ -80,7 +74,8 @@ export async function fetchEssays(userId: string) {
       .select('*')
       .eq('user_id', userId)
       .order('created_at', { ascending: false });
-    return data || [];
+    // O banco guarda general_feedback; a tela usa generalFeedback.
+    return (data || []).map((e: any) => ({ ...e, generalFeedback: e.general_feedback || '' }));
   } catch {
     return [];
   }
@@ -201,20 +196,20 @@ export async function saveLearningProgress(email: string, progress: { chapters?:
   }
 }
 
+/** Lança erro se a leitura falhar, para ninguém gravar por cima do que não conseguiu ler. */
 export async function fetchLearningProgress(email: string) {
-  try {
-    const { data, error } = await supabase
-      .from('ApexEnem_progress')
-      .select('progress')
-      .eq('email', email.toLowerCase())
-      .maybeSingle();
-    if (error?.message?.includes('relation') || error?.message?.includes('does not exist')) {
-      return null;
-    }
-    return data?.progress || null;
-  } catch {
-    return null;
-  }
+  const { data, error } = await supabase
+    .from('ApexEnem_progress').select('progress').eq('email', email.toLowerCase()).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data?.progress || null;
+}
+
+export async function deleteLearningProgress(userId: string, email: string) {
+  const [progress, responses] = await Promise.all([
+    supabase.from('ApexEnem_progress').delete().eq('email', email.toLowerCase()),
+    supabase.from('question_responses').delete().eq('user_id', userId),
+  ]);
+  return !progress.error && !responses.error;
 }
 
 export async function saveQuestionResponses(userId: string, responses: any[]) {
@@ -233,7 +228,7 @@ export async function saveQuestionResponses(userId: string, responses: any[]) {
     }));
     const { error } = await supabase
       .from('question_responses')
-      .insert(mapped);
+      .upsert(mapped, { onConflict: 'id', ignoreDuplicates: true });
     if (error?.message?.includes('relation') || error?.message?.includes('does not exist')) {
       return false;
     }

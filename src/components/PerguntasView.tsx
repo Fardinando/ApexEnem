@@ -6,7 +6,7 @@ import MathRenderer from './MathRenderer';
 import LoadingOverlay from './LoadingOverlay';
 import CoinGateModal from './CoinGateModal';
 import { useCoinGate } from '../lib/useCoinGate';
-import { addCoins, getFeatureCost, refreshWallet } from '../lib/coins';
+import { refreshWallet } from '../lib/coins';
 import { getParamsForQuestion, generateQuestionId } from '../lib/tri-params';
 import { registrarEstudo } from '../lib/ofensiva';
 
@@ -67,7 +67,7 @@ export default function PerguntasView({ onWrongAnswer, hardSubjects = [], triPro
   };
 
   const areas = [
-    { value: 'Matemática' as const, label: 'Matemática e e suas Tecnologias', icon: '📐' },
+    { value: 'Matemática' as const, label: 'Matemática e suas Tecnologias', icon: '📐' },
     { value: 'Natureza' as const, label: 'Ciências da Natureza', icon: '🧬' },
     { value: 'Humanas' as const, label: 'Ciências Humanas', icon: '⚖️' },
     { value: 'Linguagens' as const, label: 'Linguagens e Códigos', icon: '✍️' },
@@ -118,7 +118,7 @@ export default function PerguntasView({ onWrongAnswer, hardSubjects = [], triPro
       if (!res.ok || !data?.curas) {
         const errMsg = data?.error || `Erro ${res.status}: não foi possível iniciar geração.`;
         setError(errMsg);
-        addCoins(getFeatureCost('aiQuestion'), 'Reembolso: falha ao gerar questões');
+        refreshWallet();
         setIsLoading(false);
         return;
       }
@@ -131,12 +131,9 @@ export default function PerguntasView({ onWrongAnswer, hardSubjects = [], triPro
 
       const poll = async (): Promise<void> => {
         if (Date.now() - pollStart > MAX_POLL) {
-          if (questions.length === 0) {
-            setError('Tempo limite de geração excedido. Tente novamente.');
-            setIsLoading(false);
-          } else {
-            setIsLoading(false);
-          }
+          if (seenCuras.size === 0) setError('A geração está demorando mais que o normal. Você só paga pelas questões entregues. Tente novamente em alguns minutos.');
+          setIsLoading(false);
+          refreshWallet();
           return;
         }
 
@@ -183,7 +180,7 @@ export default function PerguntasView({ onWrongAnswer, hardSubjects = [], triPro
             if (seenCuras.size === 0) {
               const firstErr = results.find((r: any) => r?.status === 'error')?.error;
               setError(firstErr || 'A IA não conseguiu gerar as questões agora. Tente novamente.');
-              addCoins(getFeatureCost('aiQuestion'), 'Reembolso: falha ao gerar questões');
+              refreshWallet();
             }
             setIsLoading(false);
             refreshWallet();
@@ -202,7 +199,7 @@ export default function PerguntasView({ onWrongAnswer, hardSubjects = [], triPro
       if (keySwitchTimeoutRef.current) clearTimeout(keySwitchTimeoutRef.current);
       keySwitchTimeoutRef.current = setTimeout(() => setKeySwitchMessage(null), 5000);
       setError(err?.message || 'Erro de conexão com o servidor.');
-      addCoins(getFeatureCost('aiQuestion'), 'Reembolso: falha de conexão');
+      refreshWallet();
       setIsLoading(false);
     }
   };

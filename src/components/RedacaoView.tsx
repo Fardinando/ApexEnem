@@ -25,7 +25,7 @@ import AdPlaceholder from './AdPlaceholder';
 import LoadingOverlay from './LoadingOverlay';
 import CoinGateModal from './CoinGateModal';
 import { useCoinGate } from '../lib/useCoinGate';
-import { addCoins, getFeatureCost } from '../lib/coins';
+import { AiStillRunning, requestAi } from '../lib/aiTask';
 
 const APEX_GUARDIAN_URL = import.meta.env.VITE_APEXGUARDIAN_URL || 'https://apexguardian.onrender.com';
 
@@ -105,8 +105,8 @@ export default function RedacaoView({ onAddCorrection, essayCorrections }: Redac
       return;
     }
 
-    if (activeTab === 'upload' && !filePreview) {
-      alert('Carregue uma foto da sua redação antes de solicitar a correção.');
+    if (text.length > 10000) {
+      alert('Sua redação passou de 10.000 caracteres. Reduza o texto para enviar (a folha do ENEM tem 30 linhas).');
       return;
     }
 
@@ -125,14 +125,11 @@ export default function RedacaoView({ onAddCorrection, essayCorrections }: Redac
     setSelectedIndex(-1); // reset accordion states
     setSelectedCorrectionId(null);
 
-    // Dynamic encouraging prompts to cycle through
     const steps = [
       'Enviando sua redação para a IA corretora...',
-      'Consultando LLaMA 3.3, DeepSeek R1, Qwen 2.5...',
-      'Consultando Gemma 3, Mistral Small, DeepSeek Chat...',
-      'Consultando Phi 3.5, Command R7B, Gemma 2, Nemotron...',
-      'Compilando consenso entre modelos de IA...',
-      'Gerando relatório final com média das notas...'
+      'Lendo o texto e o tema...',
+      'Avaliando as cinco competências...',
+      'Escrevendo o feedback...',
     ];
 
     let stepIdx = 0;
@@ -145,69 +142,13 @@ export default function RedacaoView({ onAddCorrection, essayCorrections }: Redac
     }, 2800);
 
     try {
-      const payload: any = { title: title || 'Redação Sem Título' };
-      if (activeTab === 'digitar') {
-        payload.text = text;
-      } else {
-        payload.imageBase64 = filePreview;
-      }
-
-      const res = await fetch('/api/correct', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        const err = new Error(errData?.error || `Erro do servidor (${res.status})`);
-        (err as any).details = errData?.details?.join?.('\n') || null;
-        throw err;
-      }
-
-      const correctionResult = await res.json();
-
-      // Handle async AI processing
-      if (correctionResult.pending && correctionResult.cura) {
-        const curaId = correctionResult.cura;
-        let attempts = 0;
-        const maxAttempts = 96; // 2.5s * 96 = 240s (fila do servidor de IA em horário de pico)
-        while (attempts < maxAttempts) {
-          await new Promise(r => setTimeout(r, 2500));
-          attempts++;
-          try {
-            const pollRes = await fetch(`/api/ai-task/${curaId}`);
-            if (!pollRes.ok) continue;
-            const pollData = await pollRes.json();
-            if (pollData.status === 'done' && pollData.result) {
-              const finalResult = typeof pollData.result === 'string'
-                ? (() => { try { return JSON.parse(pollData.result); } catch { return { generalFeedback: pollData.result }; } })()
-                : pollData.result;
-              Object.assign(correctionResult, finalResult);
-              break;
-            }
-            if (pollData.status === 'error') {
-              throw new Error(pollData.error || 'Falha na geração por IA');
-            }
-          } catch (pollErr: any) {
-            if (pollErr?.message?.includes('Falha na geração')) throw pollErr;
-          }
-        }
-        if (attempts >= maxAttempts) {
-          throw new Error('Tempo limite excedido aguardando correção. Tente novamente.');
-        }
-      }
-
-      const newId = `cor-${Date.now()}`;
-      const competencies = correctionResult.competencies || [];
-      const correctedScore = competencies.reduce((acc: number, c: any) => acc + (c.score || 0), 0);
+      const { cura, result } = await requestAi('/api/correct', { title: title || 'Redação Sem Título', text, serverSave: true });
+      const newId = `cor-${cura}`; // o mesmo id que o servidor usa no histórico
       const finalCorrection: EssayCorrection = {
-        ...correctionResult,
-        score: correctedScore || correctionResult.score || 0,
-        generalFeedback: correctionResult.generalFeedback || correctionResult.general_feedback || '',
+        ...result,
         id: newId,
-        title: title || 'O Papel da Tecnologia na Educação',
-        text: activeTab === 'digitar' ? text : 'Texto manuscrito processado por IA',
+        title: title || 'Redação Sem Título',
+        text,
         date: new Date().toLocaleDateString('pt-BR')
       };
 
@@ -229,11 +170,12 @@ export default function RedacaoView({ onAddCorrection, essayCorrections }: Redac
       setText('');
       setFilePreview(null);
     } catch (err: any) {
-      const msg = err?.message || 'Erro desconhecido';
+      const msg = err instanceof AiStillRunning
+        ? 'A correção está demorando mais que o normal. Quando ficar pronta, ela aparece no seu histórico. Volte em alguns minutos.'
+        : err?.message || 'Erro desconhecido';
       const details = err?.details || null;
       setErrorMessage(msg);
       setErrorDetails(details);
-      addCoins(getFeatureCost('essayCorrection'), 'Reembolso: falha na correção');
       console.error('Correction error:', err);
     } finally {
       clearInterval(timer);
@@ -283,7 +225,7 @@ export default function RedacaoView({ onAddCorrection, essayCorrections }: Redac
             Corretor de Redação por IA
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1.5">
-            Envie sua redação digitada ou uma foto legível e receba uma nota de 0 a 1000 com revisão das 5 competências do ENEM.
+            Digite sua redação e receba uma nota estimada por IA, de 0 a 1000, com revisão das 5 competências do ENEM.
           </p>
         </div>
 
@@ -497,7 +439,7 @@ export default function RedacaoView({ onAddCorrection, essayCorrections }: Redac
               }`}
             >
               <Sparkles className="h-4 w-4 fill-white" />
-              <span>{isLoading ? 'Solicitando Inteligência Artificial...' : 'Corrigir com IA Gratuita'}</span>
+              <span>{isLoading ? 'Solicitando Inteligência Artificial...' : 'Corrigir com IA (13 moedas)'}</span>
             </button>
 
           </div>
@@ -521,7 +463,7 @@ export default function RedacaoView({ onAddCorrection, essayCorrections }: Redac
                   A IA está corrigindo sua redação...
                 </h4>
                 <p className="text-xs text-slate-400 max-w-xs mx-auto leading-relaxed">
-                  Isso pode demorar de 8 a 20 segundos. Dez modelos de IA estão analisando seu texto simultaneamente.
+                  Costuma levar menos de um minuto. Em horários de pico pode demorar mais.
                 </p>
               </div>
 
@@ -572,7 +514,7 @@ export default function RedacaoView({ onAddCorrection, essayCorrections }: Redac
               </div>
               <h3 className="font-display font-extrabold text-slate-800 dark:text-slate-100 text-base">Aguardando Redação</h3>
               <p className="text-xs text-slate-450 max-w-xs leading-relaxed">
-                Insira o seu título, digite ou envie uma foto do texto manuscrito no painel esquerdo para que a inteligência artificial faça a análise gramatical.
+                Insira o seu título, digite o texto no painel esquerdo para que a inteligência artificial faça a análise gramatical.
               </p>
             </div>
           )}
@@ -590,12 +532,12 @@ export default function RedacaoView({ onAddCorrection, essayCorrections }: Redac
                 </div>
 
                 <div className="min-w-0 flex-1 basis-full md:basis-auto text-center md:text-left space-y-1 relative z-10">
-                  <span className="text-[10px] font-mono text-blue-100 uppercase tracking-wider bg-white/10 px-2 py-0.5 rounded inline-block">Nota Final do Professor</span>
+                  <span className="text-[10px] font-mono text-blue-100 uppercase tracking-wider bg-white/10 px-2 py-0.5 rounded inline-block">Nota estimada por IA</span>
                   <h3 className="font-display font-extrabold text-base md:text-lg break-words whitespace-normal leading-snug">
                     {activeCorrection.title}
                   </h3>
                   <p className="text-xs text-blue-50 flex items-center justify-center md:justify-start gap-1 flex-wrap">
-                    <span>Avaliado em {activeCorrection.date}</span>
+                    <span>Avaliado em {activeCorrection.date}. Simulação: não é a nota oficial do ENEM.</span>
                   </p>
                 </div>
 
@@ -650,7 +592,7 @@ export default function RedacaoView({ onAddCorrection, essayCorrections }: Redac
                           <div className="p-4 bg-white dark:bg-[#0f172a] border-t border-slate-250 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 space-y-2 animate-slide-down">
                             <p className="font-semibold text-slate-400 italic">" {comp.description} "</p>
                             <p className="leading-relaxed bg-slate-55 dark:bg-[#1e293b]/50 p-3 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200">
-                              <b>Análise do Corretor:</b> {comp.feedback}
+                              <b>Análise da IA:</b> {comp.feedback}
                             </p>
                           </div>
                         )}

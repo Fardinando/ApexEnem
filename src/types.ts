@@ -112,6 +112,8 @@ export interface SimuladoConfig {
 
 export interface SimuladoQuestion {
   id: string;
+  /** Área real da questão (importa no simulado Geral). */
+  area?: string;
   statement: string;
   options: {
     letter: 'A' | 'B' | 'C' | 'D' | 'E';
