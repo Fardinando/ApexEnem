@@ -12,7 +12,7 @@ jobs:
     steps:
       - name: Ping Supabase Keep-Alive
         run: |
-          curl -s "${{ secrets.APP_URL }}/api/supabase/keep-alive" || echo "App URL not configured"
+          curl -fsSL "${{ secrets.APP_URL }}/api/supabase/keep-alive"
       
       - name: Ping Supabase Direct (prevent DB pause)
         run: |
